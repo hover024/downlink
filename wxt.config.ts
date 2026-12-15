@@ -20,8 +20,8 @@ export default defineConfig({
         'AI morning brief for your new tab: calendar, mail, news and markets, summarized by an LLM. Local-first, bring your own key.',
       permissions: ['storage', 'alarms', 'identity', ...(manifestVersion === 2 ? hosts : [])],
       ...(manifestVersion === 3
-        ? { host_permissions: hosts, optional_host_permissions: ['https://*/*'] }
-        : { optional_permissions: ['https://*/*'] }),
+        ? { host_permissions: hosts, optional_host_permissions: ['https://*/*'], optional_permissions: ['nativeMessaging'] }
+        : { optional_permissions: ['https://*/*', 'nativeMessaging'] }),
       ...(browser === 'firefox'
         ? {
             browser_specific_settings: {

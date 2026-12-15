@@ -1,4 +1,4 @@
-import { localDateKey } from '../core/dates';
+import { asInstant, localDateKey } from '../core/dates';
 import type { BriefItem, Source } from '../core/types';
 import { boundedInt, graphPath, httpsLink, microsoftGraph } from './microsoft-graph';
 
@@ -28,23 +28,6 @@ interface CalendarEvent {
 }
 
 const DAY_MS = 86_400_000;
-
-function asInstant(localTime: string, zone: string): number {
-  if (/(?:Z|[+-]\d{2}:\d{2})$/i.test(localTime)) return Date.parse(localTime);
-  const wallTime = Date.parse(`${localTime}Z`);
-  if (!Number.isFinite(wallTime)) return NaN;
-  const format = new Intl.DateTimeFormat('en', { timeZone: zone, timeZoneName: 'longOffset' });
-  const offset = (at: number) => {
-    const name = format.formatToParts(at).find((part) => part.type === 'timeZoneName')?.value;
-    const match = /GMT([+-])(\d{2}):(\d{2})/.exec(name ?? '');
-    return match ? (match[1] === '-' ? -1 : 1) * (Number(match[2]) * 60 + Number(match[3])) * 60_000 : 0;
-  };
-  const before = wallTime - offset(wallTime - DAY_MS);
-  const after = wallTime - offset(wallTime + DAY_MS);
-  // Choose the first occurrence in a repeated hour; move forward through a gap.
-  const exact = [before, after].filter((at) => at + offset(at) === wallTime);
-  return exact.length ? Math.min(...exact) : Math.max(before, after);
-}
 
 function eventTime(value: GraphTime, requestedZone: string): number {
   try {

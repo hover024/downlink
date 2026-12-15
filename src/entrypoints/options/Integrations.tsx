@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { browser } from 'wxt/browser';
 import type { Account, Source, SourceInstance } from '../../core/types';
 import { send } from '../../lib/messages';
+import { GOOGLE_ORIGINS } from '../../lib/oauth/google-config';
 import { validateMicrosoftClientId } from '../../lib/oauth/microsoft';
 import { MICROSOFT_ORIGINS } from '../../lib/oauth/microsoft-config';
 import { loadReconnectAccounts, onKeyChange } from '../../lib/storage';
@@ -14,9 +15,13 @@ interface Props {
   onChangeClientId: (value: string) => void;
   onAddSource: (source: Source) => void;
   onAddMicrosoft: (accountId: string, selected: MicrosoftSourceId[]) => void;
+  onAddGoogle: (accountId: string) => void;
 }
 
-type Step = 'catalogue' | 'microsoft' | 'sign-in';
+type Step = 'catalogue' | 'microsoft' | 'sign-in' | 'gmail';
+const TITLES: Record<Step, string> = {
+  catalogue: 'Add integration', microsoft: 'Microsoft 365', 'sign-in': 'Microsoft sign-in', gmail: 'Google',
+};
 type Feedback = { text: string; error?: boolean };
 
 function Notice({ feedback }: { feedback: Feedback | undefined }) {
@@ -28,7 +33,7 @@ function Notice({ feedback }: { feedback: Feedback | undefined }) {
   );
 }
 
-export function Integrations({ accounts, instances, clientId, onChangeClientId, onAddSource, onAddMicrosoft }: Props) {
+export function Integrations({ accounts, instances, clientId, onChangeClientId, onAddSource, onAddMicrosoft, onAddGoogle }: Props) {
   const [reconnect, setReconnect] = useState<string[]>([]);
   const [pending, setPending] = useState(false);
   const [feedback, setFeedback] = useState<Feedback>();
@@ -38,11 +43,17 @@ export function Integrations({ accounts, instances, clientId, onChangeClientId, 
   const [reconnectAccount, setReconnectAccount] = useState<Account>();
   const [clientDraft, setClientDraft] = useState('');
   const [unselected, setUnselected] = useState<MicrosoftSourceId[]>([]);
+  const [mac, setMac] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const title = useId();
   const redirect = browser.identity.getRedirectURL();
   const microsoftAccounts = accounts.filter((account) => account.provider === 'microsoft');
+  const gmail = accounts.find((account) => account.provider === 'google');
+  const gmailNeedsReconnect = gmail !== undefined && reconnect.includes(gmail.accountId);
+  const googleAdded = gmail !== undefined && ['gmail', 'google-calendar'].every((id) => (
+    instances.some((source) => source.sourceId === id && source.config.account === gmail.accountId)
+  ));
   const connected = microsoftAccounts.filter((account) => !reconnect.includes(account.accountId));
   const selectedAccount = connected.find((account) => account.accountId === selectedAccountId);
   const services = selectedAccount ? getMicrosoftSources(instances, selectedAccount.accountId) : [];
@@ -50,6 +61,7 @@ export function Integrations({ accounts, instances, clientId, onChangeClientId, 
 
   useEffect(() => {
     void loadReconnectAccounts().then(setReconnect);
+    void browser.runtime.getPlatformInfo().then(({ os }) => setMac(os === 'mac'));
     return onKeyChange<string[]>('oauthReconnect', (ids) => setReconnect(ids ?? []));
   }, []);
 
@@ -115,6 +127,14 @@ export function Integrations({ accounts, instances, clientId, onChangeClientId, 
     setDialogFeedback({ text: 'Microsoft account connected.' });
   }, setDialogFeedback);
 
+  const connectGoogle = () => run(async () => {
+    const granted = await browser.permissions.request({ permissions: ['nativeMessaging'], origins: GOOGLE_ORIGINS });
+    if (!granted) throw new Error('Allow access to the Downlink helper and Google APIs to connect.');
+    const accountId = await send({ type: 'connect-google', accountId: gmail?.accountId });
+    onAddGoogle(accountId);
+    finish(googleAdded ? 'Google account reconnected.' : 'Google sources added. Choose Save to enable them.');
+  }, setDialogFeedback);
+
   return (
     <section id="integrations">
       <div className="integration-header">
@@ -146,6 +166,19 @@ export function Integrations({ accounts, instances, clientId, onChangeClientId, 
           </div>
         );
       })}
+      {gmail && (
+        <div className="source account-row">
+          <div className="account-details">
+            <strong>{gmail.label}</strong>
+            <div className={gmailNeedsReconnect ? 'error small' : 'muted small'}>
+              Google · {gmailNeedsReconnect ? 'Needs reconnect' : 'Connected'}
+            </div>
+          </div>
+          <div className="account-actions">
+            <button onClick={() => show('gmail')} disabled={pending}>{gmailNeedsReconnect ? 'Reconnect' : 'Manage Google'}</button>
+          </div>
+        </div>
+      )}
       <Notice feedback={feedback} />
 
       <dialog ref={dialog} className="integration-dialog" aria-labelledby={title} onCancel={(event) => {
@@ -153,7 +186,7 @@ export function Integrations({ accounts, instances, clientId, onChangeClientId, 
       }}>
         <div className="integration-header">
           <h3 id={title} ref={heading} tabIndex={-1}>
-            {step === 'catalogue' ? 'Add integration' : step === 'microsoft' ? 'Microsoft 365' : 'Microsoft sign-in'}
+            {TITLES[step]}
           </h3>
           <button onClick={() => dialog.current?.close()} disabled={pending}>Close</button>
         </div>
@@ -164,10 +197,10 @@ export function Integrations({ accounts, instances, clientId, onChangeClientId, 
               <strong>Microsoft 365</strong>
               <span>Teams chats, Outlook Inbox and Outlook Calendar</span>
             </button>
-            <div className="integration-option integration-unavailable">
-              <strong>Gmail</strong>
-              <span>Google account connection is unavailable.</span>
-            </div>
+            <button className="integration-option" onClick={() => setStep('gmail')} disabled={!mac}>
+              <strong>Google</strong>
+              <span>{mac ? "Today's Gmail Inbox and Google Calendar" : 'Gmail and Calendar require the Downlink helper for macOS'}</span>
+            </button>
             {standaloneSources.map((source) => (
               <button className="integration-option" key={source.id} onClick={() => {
                 onAddSource(source);
@@ -178,6 +211,33 @@ export function Integrations({ accounts, instances, clientId, onChangeClientId, 
               </button>
             ))}
           </div>
+        )}
+
+        {step === 'gmail' && (
+          <>
+            {gmail && <p>{gmail.label}</p>}
+            <p>Connect one account to read today's Gmail Inbox and primary Google Calendar. Google sign-in requires the Downlink helper on this Mac.</p>
+            <div className="account-actions">
+              {(!gmail || gmailNeedsReconnect) && (
+                <button className="primary" disabled={pending || !mac} onClick={() => void connectGoogle()}>
+                  {pending ? 'Waiting for Google…' : gmail ? 'Reconnect Google' : 'Sign in with Google'}
+                </button>
+              )}
+              {gmail && !gmailNeedsReconnect && !googleAdded && (
+                <button className="primary" disabled={pending} onClick={() => {
+                  onAddGoogle(gmail.accountId);
+                  finish('Google sources added. Choose Save to enable them.');
+                }}>Add Google sources</button>
+              )}
+              {gmail && (
+                <button disabled={pending} onClick={() => void run(async () => {
+                  await send({ type: 'disconnect-account', accountId: gmail.accountId });
+                  finish('Google account disconnected.');
+                }, setDialogFeedback)}>Disconnect</button>
+              )}
+              <button disabled={pending} onClick={() => { setStep('catalogue'); setDialogFeedback(undefined); }}>Back</button>
+            </div>
+          </>
         )}
 
         {step === 'microsoft' && (

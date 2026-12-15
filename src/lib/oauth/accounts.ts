@@ -1,5 +1,6 @@
 import { browser } from 'wxt/browser';
 import { normalizeSettings, type Settings } from '../../core/settings';
+import { connectGmail, disconnectGmail, GmailHelperError, gmailAccessToken } from './google-local';
 import { authorizeMicrosoft, MicrosoftAuthError, refreshMicrosoft, type MicrosoftTokens } from './microsoft';
 
 interface StoredTokens extends MicrosoftTokens {
@@ -71,9 +72,35 @@ export async function connectMicrosoft(clientId: string, accountId?: string): Pr
   return account.accountId;
 }
 
+let googleConnecting = false;
+
+export async function connectGoogle(accountId?: string): Promise<string> {
+  if (googleConnecting) throw new Error('A Gmail sign-in is already in progress.');
+  googleConnecting = true;
+  try {
+    const { settings } = await loadAccountState();
+    const existing = settings.accounts.find((account) => account.provider === 'google');
+    if (accountId && existing?.accountId !== accountId) throw new Error('This Gmail account is no longer connected.');
+    const account = await connectGmail(existing?.accountId);
+    await writeAccountState(async () => {
+      const { settings, reconnect } = await loadAccountState();
+      settings.accounts = [...settings.accounts.filter((entry) => entry.provider !== 'google'), account];
+      reconnect.delete(account.accountId);
+      await browser.storage.local.set({ settings, oauthReconnect: [...reconnect] });
+    });
+    return account.accountId;
+  } finally {
+    googleConnecting = false;
+  }
+}
+
 export async function disconnectAccount(accountId: string): Promise<void> {
   await writeAccountState(async () => {
     const { settings, tokens, reconnect } = await loadAccountState();
+    if (settings.accounts.some((account) => account.accountId === accountId && account.provider === 'google')) {
+      if (googleConnecting) throw new Error('Finish Gmail sign-in before disconnecting.');
+      await disconnectGmail(accountId);
+    }
     settings.accounts = settings.accounts.filter((account) => account.accountId !== accountId);
     delete tokens[accountId];
     reconnect.delete(accountId);
@@ -82,12 +109,32 @@ export async function disconnectAccount(accountId: string): Promise<void> {
 }
 
 const renewals = new Map<string, { revision: string; token: Promise<string> }>();
+const googleRenewals = new Map<string, Promise<string>>();
 const RECONNECT = 'Reconnect your Microsoft account in Settings.';
 const EXPIRY_MARGIN_MS = 60_000;
 
 export async function getAccessToken(accountId: string, rejectedToken?: string): Promise<string> {
   const { settings, tokens, reconnect } = await loadAccountState();
   const account = settings.accounts.find((entry) => entry.accountId === accountId);
+  if (account?.provider === 'google') {
+    if (reconnect.has(accountId)) throw new Error('Reconnect Gmail in Downlink Settings.');
+    const pending = googleRenewals.get(accountId);
+    if (pending) return pending;
+    const renewal = gmailAccessToken(accountId).catch(async (error: unknown) => {
+      if (error instanceof GmailHelperError && error.requiresSignIn) {
+        await writeAccountState(async () => {
+          const current = await loadAccountState();
+          if (!googleConnecting && current.settings.accounts.some((entry) => entry.accountId === accountId)) {
+            current.reconnect.add(accountId);
+            await browser.storage.local.set({ oauthReconnect: [...current.reconnect] });
+          }
+        });
+      }
+      throw error;
+    }).finally(() => googleRenewals.delete(accountId));
+    googleRenewals.set(accountId, renewal);
+    return renewal;
+  }
   const tenantId = account?.tenantId;
   if (!tenantId || account.provider !== 'microsoft') throw new Error('Select a connected Microsoft account in Settings.');
   const stored = tokens[accountId];

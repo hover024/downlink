@@ -293,6 +293,16 @@ export function Options() {
         onAddMicrosoft={(accountId, selected) => {
           update({ sources: addMicrosoftSources(settings.sources, accountId, selected) });
         }}
+        onAddGoogle={(accountId) => {
+          setSettings((draft) => {
+            if (!draft) return draft;
+            const additions = ['gmail', 'google-calendar']
+              .filter((id) => !draft.sources.some((source) => source.sourceId === id && source.config.account === accountId))
+              .map((id) => createSource(sources[id]!, { account: accountId }));
+            return { ...draft, sources: [...draft.sources, ...additions] };
+          });
+          setSaved('idle');
+        }}
       />
 
       <section>

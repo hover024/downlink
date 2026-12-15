@@ -8,7 +8,7 @@
 - **Pluggable.** A source is one file implementing one interface.
 - **Cross-browser.** Firefox, Zen, Chrome, Edge, Brave: one codebase via [WXT](https://wxt.dev).
 
-> Status: early. Microsoft 365 sources use a Microsoft Entra app you register yourself. Google OAuth, Bedrock and more sources are on the [roadmap](#roadmap).
+> Status: early. Microsoft 365 uses a Microsoft Entra app you register yourself. Gmail and Google Calendar use a local macOS helper and your own Google Cloud OAuth client. Bedrock and more sources are on the [roadmap](#roadmap).
 
 ## How it works
 
@@ -40,6 +40,8 @@ flowchart LR
 | Microsoft 365 Calendar | Events and meeting links | [Connect a work or school account](docs/setup-microsoft.md). |
 | Microsoft 365 Mail | Unread Inbox messages, short previews and unread count | Supports accounts in several tenants. |
 | Microsoft Teams chats | Unread one-to-one and group chat messages | Uses Graph's read timestamp. |
+| Gmail Inbox | Inbox messages received today, with an unread-only filter | [Connect one Google account on macOS](docs/setup-gmail.md). |
+| Google Calendar | Today's events from the primary calendar | Uses the same Google account as Gmail Inbox. |
 | Weather (Open-Meteo) | Daily summary, plus a cycling (wind/rain) or astronomy (cloud cover tonight) focus | Free, no key. |
 | Reminders & countdowns | `2027-03-01 Lease buyout` countdowns and `monthly 20-30 …` reminders | Fully local data. |
 
@@ -87,7 +89,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md#adding-a-source). In short: implement `Sou
 ## Roadmap
 
 - [x] Microsoft 365 via Graph: calendar, unread mail and Teams chats, several accounts and tenants
-- [ ] Google Calendar and Gmail
+- [x] Gmail Inbox and Google Calendar on macOS via a local OAuth helper
 - [ ] Amazon Bedrock provider
 - [ ] RSS / news with keyword filters
 - [ ] Market quotes and exchange rates

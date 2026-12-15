@@ -3,7 +3,7 @@ import { defineBackground } from 'wxt/utils/define-background';
 import { runPipeline } from '../core/pipeline';
 import { isBriefStale, nextBriefAt } from '../core/settings';
 import type { Message } from '../lib/messages';
-import { connectMicrosoft, disconnectAccount, getAccessToken, savePreferences } from '../lib/oauth/accounts';
+import { connectGoogle, connectMicrosoft, disconnectAccount, getAccessToken, savePreferences } from '../lib/oauth/accounts';
 import { readOnlyFetch } from '../lib/read-only-fetch';
 import { loadBrief, loadSettings, loadStatus, saveBrief, saveStatus } from '../lib/storage';
 import { providers } from '../providers';
@@ -69,6 +69,7 @@ export default defineBackground(() => {
       case 'refresh': job = generate(); break;
       case 'save-settings': job = savePreferences(message.settings).then(schedule); break;
       case 'connect-microsoft': job = connectMicrosoft(message.clientId, message.accountId); break;
+      case 'connect-google': job = connectGoogle(message.accountId); break;
       case 'disconnect-account': job = disconnectAccount(message.accountId); break;
       default: return false;
     }
