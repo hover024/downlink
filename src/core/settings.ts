@@ -1,0 +1,78 @@
+import type { ProviderConfig, SourceInstance } from './types';
+
+export type ProviderSettings = ProviderConfig;
+
+export interface Settings {
+  version: 1;
+  /** Local time the brief is generated each day, `HH:MM`. */
+  briefTime: string;
+  /** Language of the brief, BCP 47 (`ru`, `en`, `pl`...). */
+  language: string;
+  /** Free text the model gets as extra guidance: role, priorities, tone. */
+  persona: string;
+  provider: ProviderSettings;
+  sources: SourceInstance[];
+}
+
+export const DEFAULT_MODEL = 'claude-sonnet-5-5';
+
+export function defaultSettings(): Settings {
+  return {
+    version: 1,
+    briefTime: '07:30',
+    language: 'en',
+    persona: '',
+    provider: { id: 'anthropic', apiKey: '', model: DEFAULT_MODEL },
+    sources: [],
+  };
+}
+
+/** Merge stored settings over defaults so new fields get sane values after updates. */
+export function normalizeSettings(raw: unknown): Settings {
+  const base = defaultSettings();
+  if (!raw || typeof raw !== 'object') return base;
+  const s = raw as Partial<Settings>;
+  return {
+    ...base,
+    ...s,
+    version: 1,
+    provider: { ...base.provider, ...(s.provider ?? {}) },
+    sources: Array.isArray(s.sources) ? s.sources : [],
+  };
+}
+
+const TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
+
+export function parseBriefTime(value: string): { hours: number; minutes: number } {
+  const m = TIME_RE.exec(value);
+  if (!m) return { hours: 7, minutes: 30 };
+  return { hours: Number(m[1]), minutes: Number(m[2]) };
+}
+
+/** Next occurrence of `HH:MM` local time strictly after `now`. */
+export function nextBriefAt(briefTime: string, now: Date): Date {
+  const { hours, minutes } = parseBriefTime(briefTime);
+  const next = new Date(now);
+  next.setHours(hours, minutes, 0, 0);
+  if (next.getTime() <= now.getTime()) next.setDate(next.getDate() + 1);
+  return next;
+}
+
+/** Most recent scheduled time at or before `now`. */
+export function lastScheduledAt(briefTime: string, now: Date): Date {
+  const next = nextBriefAt(briefTime, now);
+  const last = new Date(next);
+  last.setDate(last.getDate() - 1);
+  return last;
+}
+
+/**
+ * True when the cached brief predates the latest scheduled run, e.g. the
+ * laptop was asleep at 07:30. The background script then catches up.
+ */
+export function isBriefStale(generatedAt: string | undefined, briefTime: string, now: Date): boolean {
+  if (!generatedAt) return true;
+  const t = Date.parse(generatedAt);
+  if (Number.isNaN(t)) return true;
+  return t < lastScheduledAt(briefTime, now).getTime();
+}

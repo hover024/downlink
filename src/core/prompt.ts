@@ -1,0 +1,132 @@
+import type { BriefBullet, BriefDocument, BriefItem } from './types';
+
+/** JSON Schema the model must follow. Kept small on purpose: easy to render, hard to get wrong. */
+export const BRIEF_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['headline', 'sections'],
+  properties: {
+    headline: {
+      type: 'string',
+      description: 'One or two sentences: the single most important thing about today.',
+    },
+    sections: {
+      type: 'array',
+      maxItems: 8,
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['title', 'bullets'],
+        properties: {
+          title: { type: 'string' },
+          bullets: {
+            type: 'array',
+            maxItems: 8,
+            items: {
+              type: 'object',
+              additionalProperties: false,
+              required: ['text', 'priority'],
+              properties: {
+                text: { type: 'string' },
+                priority: { type: 'string', enum: ['high', 'normal', 'low'] },
+                itemIds: {
+                  type: 'array',
+                  items: { type: 'string' },
+                  description: 'Ids of the input items this bullet is based on.',
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+  },
+} as const;
+
+export interface PromptInput {
+  now: Date;
+  timeZone: string;
+  language: string;
+  persona: string;
+  groups: { label: string; redacted: boolean; items: BriefItem[] }[];
+}
+
+export function buildSystemPrompt(language: string): string {
+  return [
+    'You write a short morning brief for one person, shown on their browser new tab page.',
+    `Write in the language with BCP 47 tag "${language}".`,
+    'Rules:',
+    '- Lead with what needs action or attention today. Skip filler and greetings.',
+    '- Be concrete: times in 24h local time, names, numbers. No speculation beyond the data.',
+    '- Group related things into a few sections with short titles. Omit empty sections.',
+    '- Mark as "high" only what is time-critical today or clearly important.',
+    '- Items titled like "[event 2]" are redacted on purpose: refer to them by time only, never guess their content.',
+    '- If nothing notable happened in a group, say so in one short bullet or leave the group out.',
+    '- Reference the input item ids each bullet is based on in itemIds.',
+  ].join('\n');
+}
+
+function formatItem(item: BriefItem): string {
+  const parts = [`id=${item.id}`, `kind=${item.kind}`, `title=${JSON.stringify(item.title)}`];
+  if (item.start) parts.push(`start=${item.start}`);
+  if (item.end) parts.push(`end=${item.end}`);
+  if (item.allDay) parts.push('allDay=true');
+  if (item.detail) parts.push(`detail=${JSON.stringify(item.detail.slice(0, 600))}`);
+  if (item.url) parts.push(`url=${item.url}`);
+  if (item.meta) {
+    for (const [k, v] of Object.entries(item.meta)) parts.push(`${k}=${JSON.stringify(v)}`);
+  }
+  return `- ${parts.join(' | ')}`;
+}
+
+export function buildUserPrompt(input: PromptInput): string {
+  const local = new Intl.DateTimeFormat('en-GB', {
+    timeZone: input.timeZone,
+    weekday: 'long',
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(input.now);
+
+  const lines = [`Current local time: ${local} (${input.timeZone}).`];
+  if (input.persona.trim()) {
+    lines.push('', 'About the reader and what they care about:', input.persona.trim());
+  }
+  lines.push('', 'Data collected this morning, grouped by source:');
+  for (const g of input.groups) {
+    lines.push('', `## ${g.label}${g.redacted ? ' (redacted)' : ''}`);
+    if (g.items.length === 0) lines.push('(no items)');
+    for (const item of g.items) lines.push(formatItem(item));
+  }
+  lines.push('', 'Write the brief by calling the tool.');
+  return lines.join('\n');
+}
+
+/** Defensive validation of the model's answer; never trust the shape blindly. */
+export function parseBriefDocument(data: unknown): BriefDocument {
+  if (!data || typeof data !== 'object') throw new Error('Model returned no object');
+  const d = data as Record<string, unknown>;
+  if (typeof d.headline !== 'string') throw new Error('Model answer has no headline');
+  if (!Array.isArray(d.sections)) throw new Error('Model answer has no sections');
+  return {
+    headline: d.headline,
+    sections: d.sections
+      .filter((s): s is Record<string, unknown> => !!s && typeof s === 'object')
+      .map((s) => ({
+        title: String(s.title ?? ''),
+        bullets: (Array.isArray(s.bullets) ? s.bullets : [])
+          .filter((b): b is Record<string, unknown> => !!b && typeof b === 'object' && typeof b.text === 'string')
+          .map((b): BriefBullet => {
+            const bullet: BriefBullet = {
+              text: b.text as string,
+              priority: b.priority === 'high' || b.priority === 'low' ? b.priority : 'normal',
+            };
+            if (Array.isArray(b.itemIds)) bullet.itemIds = b.itemIds.map(String);
+            return bullet;
+          }),
+      }))
+      .filter((s) => s.bullets.length > 0),
+  };
+}

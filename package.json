@@ -1,0 +1,38 @@
+{
+  "name": "downlink",
+  "version": "0.1.0",
+  "description": "AI morning brief for your new tab: calendar, mail, news and markets, summarized by an LLM. Local-first, bring your own key.",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "author": "Mikhail Tamashuk",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/hover024/downlink.git"
+  },
+  "scripts": {
+    "dev": "wxt",
+    "dev:firefox": "wxt -b firefox",
+    "build": "wxt build",
+    "build:firefox": "wxt build -b firefox",
+    "zip": "wxt zip",
+    "zip:firefox": "wxt zip -b firefox",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "postinstall": "wxt prepare"
+  },
+  "dependencies": {
+    "ical.js": "^2.2.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@wxt-dev/module-react": "^1.2.2",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2",
+    "wxt": "^0.21.5"
+  }
+}
