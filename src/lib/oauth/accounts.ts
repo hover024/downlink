@@ -49,7 +49,7 @@ export async function savePreferences(preferences: Omit<Settings, 'accounts'>): 
   });
 }
 
-export async function connectMicrosoft(clientId: string, accountId?: string): Promise<void> {
+export async function connectMicrosoft(clientId: string, accountId?: string): Promise<string> {
   const { settings } = await loadAccountState();
   const existing = settings.accounts.find((account) => account.accountId === accountId && account.provider === 'microsoft');
   if (accountId && !existing) throw new Error('This Microsoft account is no longer connected.');
@@ -68,6 +68,7 @@ export async function connectMicrosoft(clientId: string, accountId?: string): Pr
     reconnect.delete(account.accountId);
     await browser.storage.local.set({ settings, tokens, oauthReconnect: [...reconnect] });
   });
+  return account.accountId;
 }
 
 export async function disconnectAccount(accountId: string): Promise<void> {
