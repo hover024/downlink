@@ -72,12 +72,11 @@ export async function connectMicrosoft(clientId: string, accountId?: string): Pr
   return account.accountId;
 }
 
-let googleConnecting = false;
+let googleConnection: Promise<string> | undefined;
 
-export async function connectGoogle(accountId?: string): Promise<string> {
-  if (googleConnecting) throw new Error('A Gmail sign-in is already in progress.');
-  googleConnecting = true;
-  try {
+export function connectGoogle(accountId?: string): Promise<string> {
+  // A reopened Settings page should follow the same Google sign-in window.
+  googleConnection ??= (async () => {
     const { settings } = await loadAccountState();
     const existing = settings.accounts.find((account) => account.provider === 'google');
     if (accountId && existing?.accountId !== accountId) throw new Error('This Gmail account is no longer connected.');
@@ -89,16 +88,15 @@ export async function connectGoogle(accountId?: string): Promise<string> {
       await browser.storage.local.set({ settings, oauthReconnect: [...reconnect] });
     });
     return account.accountId;
-  } finally {
-    googleConnecting = false;
-  }
+  })().finally(() => { googleConnection = undefined; });
+  return googleConnection;
 }
 
 export async function disconnectAccount(accountId: string): Promise<void> {
   await writeAccountState(async () => {
     const { settings, tokens, reconnect } = await loadAccountState();
     if (settings.accounts.some((account) => account.accountId === accountId && account.provider === 'google')) {
-      if (googleConnecting) throw new Error('Finish Gmail sign-in before disconnecting.');
+      if (googleConnection) throw new Error('Finish Gmail sign-in before disconnecting.');
       await disconnectGmail(accountId);
     }
     settings.accounts = settings.accounts.filter((account) => account.accountId !== accountId);
@@ -124,7 +122,7 @@ export async function getAccessToken(accountId: string, rejectedToken?: string):
       if (error instanceof GmailHelperError && error.requiresSignIn) {
         await writeAccountState(async () => {
           const current = await loadAccountState();
-          if (!googleConnecting && current.settings.accounts.some((entry) => entry.accountId === accountId)) {
+          if (!googleConnection && current.settings.accounts.some((entry) => entry.accountId === accountId)) {
             current.reconnect.add(accountId);
             await browser.storage.local.set({ oauthReconnect: [...current.reconnect] });
           }
