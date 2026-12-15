@@ -23,6 +23,7 @@
     "postinstall": "wxt prepare"
   },
   "dependencies": {
+    "htmlparser2": "^10.1.0",
     "ical.js": "^2.2.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

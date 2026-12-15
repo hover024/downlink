@@ -1,6 +1,9 @@
 import type { Source } from '../core/types';
 import { icsSource } from './ics';
+import { m365CalendarSource } from './m365-calendar';
+import { m365MailSource } from './m365-mail';
 import { remindersSource } from './reminders';
+import { teamsChatsSource } from './teams-chats';
 import { weatherSource } from './weather';
 
 /**
@@ -11,4 +14,7 @@ export const sources: Record<string, Source<any>> = {
   [icsSource.id]: icsSource,
   [weatherSource.id]: weatherSource,
   [remindersSource.id]: remindersSource,
+  [m365CalendarSource.id]: m365CalendarSource,
+  [m365MailSource.id]: m365MailSource,
+  [teamsChatsSource.id]: teamsChatsSource,
 };
