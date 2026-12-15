@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
-import type { BriefItem, BriefResult } from '../../core/types';
 import { GARMIN_CARD, STRAVA_CARD } from '../../fitness/storage';
 import { useFitnessCard } from '../../fitness/use-card';
 import { FitnessPanel } from './FitnessPanel';
+import { useEffect, useState } from 'react';
+import type { BriefItem, BriefResult } from '../../core/types';
 
 interface Props {
   brief: BriefResult | null;
@@ -68,8 +68,8 @@ export function BriefView({ brief, configured, running, onRefresh, onOpenSetting
         </nav>
       </header>
 
-      {!configured && !garmin && !strava && (
-        <section className="empty">
+      {!configured && (
+        <section className="empty" hidden={!!(garmin || strava)}>
           <h1>Your morning brief lives here.</h1>
           <p className="muted">Add a calendar, weather or reminders and an API key, and Downlink writes a short summary every morning.</p>
           <button className="primary" onClick={onOpenSettings}>

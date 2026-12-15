@@ -1,6 +1,6 @@
+import { FitnessSettings } from './FitnessSettings';
 import { useEffect, useId, useState } from 'react';
 import { browser } from 'wxt/browser';
-import { FitnessSettings } from './FitnessSettings';
 import type { Settings } from '../../core/settings';
 import type { PrivacyMode, SettingField, SourceConfig, SourceInstance } from '../../core/types';
 import { send } from '../../lib/messages';
