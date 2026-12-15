@@ -96,3 +96,14 @@
 }
 
 .meta { margin-top: 32px; }
+.fitness-panels { margin-top: 24px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); }
+.fitness-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.fitness-header h2 { margin: 0; }
+.fitness-header button { padding: 5px 8px; font-size: 12px; }
+.fitness-metrics { display: flex; flex-wrap: wrap; gap: 10px 24px; margin: 14px 0; }
+.fitness-metrics dt { font-size: 12px; color: var(--muted); }
+.fitness-metrics dd { margin: 2px 0 0; font-size: 20px; font-variant-numeric: tabular-nums; }
+.fitness-workout, .fitness-meta { border-top: 1px solid var(--line); padding-top: 10px; }
+.fitness-meta { margin-top: 12px; }
+.card .fitness-activities { display: grid; gap: 8px; margin-top: 12px; overflow-wrap: anywhere; }
+.fitness-error { color: var(--danger); }

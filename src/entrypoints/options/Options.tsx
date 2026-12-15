@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from 'react';
 import { browser } from 'wxt/browser';
+import { FitnessSettings } from './FitnessSettings';
 import type { Settings } from '../../core/settings';
 import type { PrivacyMode, SettingField, SourceConfig, SourceInstance } from '../../core/types';
 import { send } from '../../lib/messages';
@@ -294,6 +295,8 @@ export function Options() {
         </div>
         <p className="muted small">{sources[addType]?.description}</p>
       </section>
+
+      <FitnessSettings />
 
       <div className="savebar">
         <button className="primary" onClick={() => void onSave(false)}>
