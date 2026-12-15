@@ -1,7 +1,7 @@
 import { applyPrivacy } from './privacy';
 import { BRIEF_SCHEMA, buildSystemPrompt, buildUserPrompt, parseBriefDocument } from './prompt';
 import type { Settings } from './settings';
-import type { BriefItem, BriefResult, LLMProvider, Source, SourceError } from './types';
+import type { BriefItem, BriefResult, LLMProvider, Source, SourceContext, SourceError } from './types';
 
 export interface PipelineDeps {
   sources: Record<string, Source<any>>;
@@ -9,6 +9,7 @@ export interface PipelineDeps {
   fetch: typeof fetch;
   now?: Date;
   timeZone?: string;
+  getAccessToken?: SourceContext['getAccessToken'];
   /** Per-source timeout, so one slow feed can't hold the whole brief. */
   sourceTimeoutMs?: number;
 }
@@ -53,7 +54,10 @@ export async function runPipeline(settings: Settings, deps: PipelineDeps): Promi
       const config = { ...source.defaultConfig, ...inst.config };
       return withTimeout(
         (signal) =>
-          source.collect(config, { now, timeZone, locale: settings.language, fetch: deps.fetch, signal }),
+          source.collect(config, {
+            now, timeZone, locale: settings.language, fetch: deps.fetch, signal,
+            accounts: settings.accounts, getAccessToken: deps.getAccessToken,
+          }),
         timeout,
         inst.label,
       );

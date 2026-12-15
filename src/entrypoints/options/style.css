@@ -43,6 +43,8 @@ button.link:hover { color: var(--danger); }
 
 .add { display: flex; gap: 8px; margin-top: 8px; }
 .add select { flex: 1; }
+.account-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.account-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; margin-top: 12px; }
 
 .savebar {
   position: fixed;

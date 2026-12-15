@@ -37,9 +37,18 @@ export type SettingField =
   | { key: string; label: string; type: 'text' | 'url' | 'password'; placeholder?: string; help?: string; required?: boolean }
   | { key: string; label: string; type: 'number'; min?: number; max?: number; step?: number; help?: string }
   | { key: string; label: string; type: 'select'; options: { value: string; label: string }[]; help?: string }
+  | { key: string; label: string; type: 'account'; provider: Account['provider']; help?: string }
   | { key: string; label: string; type: 'textarea'; placeholder?: string; help?: string };
 
 export type SourceConfig = Record<string, string | number | undefined>;
+
+export interface Account {
+  accountId: string;
+  provider: 'microsoft' | 'google';
+  label: string;
+  username?: string;
+  tenantId?: string;
+}
 
 export interface SourceContext {
   /** "Now" for this run. Injected so tests are deterministic. */
@@ -50,6 +59,9 @@ export interface SourceContext {
   locale: string;
   fetch: typeof fetch;
   signal?: AbortSignal;
+  accounts?: readonly Account[];
+  /** Passing a rejected token requests renewal unless another call already replaced it. */
+  getAccessToken?: (accountId: string, rejectedToken?: string) => Promise<string>;
 }
 
 /**

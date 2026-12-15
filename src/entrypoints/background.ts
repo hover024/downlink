@@ -3,6 +3,8 @@ import { defineBackground } from 'wxt/utils/define-background';
 import { runPipeline } from '../core/pipeline';
 import { isBriefStale, nextBriefAt } from '../core/settings';
 import type { Message } from '../lib/messages';
+import { connectMicrosoft, disconnectAccount, getAccessToken, savePreferences } from '../lib/oauth/accounts';
+import { readOnlyFetch } from '../lib/read-only-fetch';
 import { loadBrief, loadSettings, loadStatus, saveBrief, saveStatus } from '../lib/storage';
 import { providers } from '../providers';
 import { sources } from '../sources';
@@ -28,7 +30,8 @@ async function generate() {
     const brief = await runPipeline(settings, {
       sources,
       providers,
-      fetch: (input, init) => fetch(input, init),
+      fetch: readOnlyFetch((input, init) => fetch(input, init)),
+      getAccessToken,
     });
     await saveBrief(brief);
   } finally {
@@ -61,8 +64,14 @@ export default defineBackground(() => {
 
   // sendResponse + `return true` works the same in Chrome and Firefox.
   browser.runtime.onMessage.addListener((message: Message, _sender, sendResponse) => {
-    const job = message?.type === 'refresh' ? generate() : message?.type === 'reschedule' ? schedule() : null;
-    if (!job) return false;
+    let job: Promise<void>;
+    switch (message?.type) {
+      case 'refresh': job = generate(); break;
+      case 'save-settings': job = savePreferences(message.settings).then(schedule); break;
+      case 'connect-microsoft': job = connectMicrosoft(message.clientId, message.accountId); break;
+      case 'disconnect-account': job = disconnectAccount(message.accountId); break;
+      default: return false;
+    }
     job.then(
       () => sendResponse(true),
       (e: unknown) => sendResponse({ error: e instanceof Error ? e.message : String(e) }),

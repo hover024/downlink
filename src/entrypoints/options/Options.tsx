@@ -1,11 +1,12 @@
 import { useEffect, useId, useState } from 'react';
 import { browser } from 'wxt/browser';
-import type { Settings } from '../../core/settings';
-import type { PrivacyMode, SettingField, SourceConfig, SourceInstance } from '../../core/types';
+import { normalizeSettings, type Settings } from '../../core/settings';
+import type { Account, PrivacyMode, SettingField, SourceConfig, SourceInstance } from '../../core/types';
 import { send } from '../../lib/messages';
-import { loadSettings, saveSettings } from '../../lib/storage';
+import { loadSettings, onKeyChange } from '../../lib/storage';
 import { providers } from '../../providers';
 import { sources } from '../../sources';
+import { Accounts } from './Accounts';
 
 const LANGUAGES = [
   { value: 'en', label: 'English' },
@@ -25,11 +26,31 @@ const PRIVACY: { value: PrivacyMode; label: string }[] = [
 
 const newId = () => Math.random().toString(36).slice(2, 10);
 
-function Field({ field, value, onChange }: { field: SettingField; value: unknown; onChange: (v: string | number) => void }) {
+function Field({ field, value, accounts, onChange }: {
+  field: SettingField;
+  value: unknown;
+  accounts: readonly Account[];
+  onChange: (v: string | number) => void;
+}) {
   const id = useId();
   const str = value === undefined || value === null ? '' : String(value);
   let control: React.ReactNode;
   switch (field.type) {
+    case 'account': {
+      const candidates = accounts.filter((account) => account.provider === field.provider);
+      control = (
+        <select id={id} value={str} onChange={(e) => onChange(e.target.value)}>
+          <option value="">Select an account</option>
+          {str && !candidates.some((account) => account.accountId === str) && <option value={str}>Account disconnected</option>}
+          {candidates.map((account) => (
+            <option key={account.accountId} value={account.accountId}>
+              {account.tenantId ? `${account.label} (${account.tenantId})` : account.label}
+            </option>
+          ))}
+        </select>
+      );
+      break;
+    }
     case 'select':
       control = (
         <select id={id} value={str} onChange={(e) => onChange(e.target.value)}>
@@ -79,10 +100,12 @@ function Field({ field, value, onChange }: { field: SettingField; value: unknown
 
 function SourceCard({
   inst,
+  accounts,
   onChange,
   onRemove,
 }: {
   inst: SourceInstance;
+  accounts: readonly Account[];
   onChange: (next: SourceInstance) => void;
   onRemove: () => void;
 }) {
@@ -107,6 +130,7 @@ function SourceCard({
             key={f.key}
             field={f}
             value={config[f.key]}
+            accounts={accounts}
             onChange={(v) => onChange({ ...inst, config: { ...inst.config, [f.key]: v } })}
           />
         ))}
@@ -133,12 +157,16 @@ export function Options() {
 
   useEffect(() => {
     void loadSettings().then(setSettings);
+    return onKeyChange<Settings>('settings', (value) => {
+      const next = normalizeSettings(value);
+      setSettings((draft) => draft ? { ...draft, accounts: next.accounts } : next);
+    });
   }, []);
 
   if (!settings) return null;
 
   const update = (patch: Partial<Settings>) => {
-    setSettings({ ...settings, ...patch });
+    setSettings((draft) => draft && { ...draft, ...patch });
     setSaved('idle');
   };
   const updateSource = (i: number, next: SourceInstance) => {
@@ -183,9 +211,10 @@ export function Options() {
         const ok = await browser.permissions.request({ origins: [...new Set(origins)] });
         if (!ok) setMessage('Some sources need access to their sites; they will fail until you allow it.');
       }
-      await saveSettings(settings);
-      await send({ type: 'reschedule' });
-      if (thenRefresh) void send({ type: 'refresh' });
+      const { accounts: _accounts, ...preferences } = settings;
+      const oauth = { ...preferences.oauth, microsoftClientId: preferences.oauth.microsoftClientId?.trim().toLowerCase() };
+      await send({ type: 'save-settings', settings: { ...preferences, oauth } });
+      if (thenRefresh) await send({ type: 'refresh' });
       setSaved('saved');
       if (!origins.length) setMessage('');
     } catch (e) {
@@ -271,6 +300,15 @@ export function Options() {
         </div>
       </section>
 
+      <Accounts
+        accounts={settings.accounts}
+        clientId={settings.oauth.microsoftClientId ?? ''}
+        onChangeClientId={(microsoftClientId) => {
+          setSettings((draft) => draft && { ...draft, oauth: { ...draft.oauth, microsoftClientId } });
+          setSaved('idle');
+        }}
+      />
+
       <section>
         <h2>Sources</h2>
         {settings.sources.length === 0 && <p className="muted">No sources yet. Add a calendar, weather or reminders below.</p>}
@@ -278,6 +316,7 @@ export function Options() {
           <SourceCard
             key={inst.instanceId}
             inst={inst}
+            accounts={settings.accounts}
             onChange={(next) => updateSource(i, next)}
             onRemove={() => update({ sources: settings.sources.filter((_, j) => j !== i) })}
           />

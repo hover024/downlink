@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
-import type { BriefItem, BriefResult } from '../../core/types';
+import type { Account, BriefItem, BriefResult } from '../../core/types';
 
 interface Props {
   brief: BriefResult | null;
   configured: boolean;
   running: boolean;
+  reconnectAccounts: Account[];
+  refreshError?: string;
   onRefresh: () => void;
   onOpenSettings: () => void;
 }
@@ -40,7 +42,7 @@ function RawItem({ item }: { item: BriefItem }) {
   );
 }
 
-export function BriefView({ brief, configured, running, onRefresh, onOpenSettings }: Props) {
+export function BriefView({ brief, configured, running, reconnectAccounts, refreshError, onRefresh, onOpenSettings }: Props) {
   const now = useClock();
   const doc = brief?.document ?? null;
   const byId = new Map((brief?.items ?? []).map((i) => [i.id, i]));
@@ -62,6 +64,14 @@ export function BriefView({ brief, configured, running, onRefresh, onOpenSetting
           <button onClick={onOpenSettings}>Settings</button>
         </nav>
       </header>
+
+      {reconnectAccounts.length > 0 && (
+        <aside className="problems small" aria-label="Microsoft accounts">
+          {reconnectAccounts.map((account) => <div key={account.accountId}>Reconnect {account.label}.</div>)}
+          <button onClick={onOpenSettings}>Manage accounts</button>
+        </aside>
+      )}
+      {refreshError && <p className="problems small" role="alert">{refreshError}</p>}
 
       {!configured && (
         <section className="empty">

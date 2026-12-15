@@ -1,4 +1,4 @@
-import type { ProviderConfig, SourceInstance } from './types';
+import type { Account, ProviderConfig, SourceInstance } from './types';
 
 export type ProviderSettings = ProviderConfig;
 
@@ -12,6 +12,8 @@ export interface Settings {
   persona: string;
   provider: ProviderSettings;
   sources: SourceInstance[];
+  accounts: Account[];
+  oauth: { microsoftClientId?: string; googleClientId?: string };
 }
 
 export const DEFAULT_MODEL = 'claude-sonnet-5-5';
@@ -24,6 +26,8 @@ export function defaultSettings(): Settings {
     persona: '',
     provider: { id: 'anthropic', apiKey: '', model: DEFAULT_MODEL },
     sources: [],
+    accounts: [],
+    oauth: {},
   };
 }
 
@@ -33,11 +37,17 @@ export function normalizeSettings(raw: unknown): Settings {
   if (!raw || typeof raw !== 'object') return base;
   const s = raw as Partial<Settings>;
   return {
-    ...base,
-    ...s,
     version: 1,
+    briefTime: s.briefTime ?? base.briefTime,
+    language: s.language ?? base.language,
+    persona: s.persona ?? base.persona,
     provider: { ...base.provider, ...(s.provider ?? {}) },
     sources: Array.isArray(s.sources) ? s.sources : [],
+    accounts: Array.isArray(s.accounts) ? s.accounts : [],
+    oauth: {
+      microsoftClientId: s.oauth?.microsoftClientId,
+      googleClientId: s.oauth?.googleClientId,
+    },
   };
 }
 

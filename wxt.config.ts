@@ -18,7 +18,7 @@ export default defineConfig({
       short_name: 'Downlink',
       description:
         'AI morning brief for your new tab: calendar, mail, news and markets, summarized by an LLM. Local-first, bring your own key.',
-      permissions: ['storage', 'alarms', ...(manifestVersion === 2 ? hosts : [])],
+      permissions: ['storage', 'alarms', 'identity', ...(manifestVersion === 2 ? hosts : [])],
       ...(manifestVersion === 3
         ? { host_permissions: hosts, optional_host_permissions: ['https://*/*'] }
         : { optional_permissions: ['https://*/*'] }),

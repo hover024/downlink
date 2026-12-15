@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { browser } from 'wxt/browser';
-import type { Settings } from '../../core/settings';
+import { normalizeSettings, type Settings } from '../../core/settings';
 import type { BriefResult } from '../../core/types';
 import { send } from '../../lib/messages';
-import { loadBrief, loadSettings, loadStatus, onKeyChange, type RunStatus } from '../../lib/storage';
+import { loadBrief, loadReconnectAccounts, loadSettings, loadStatus, onKeyChange, type RunStatus } from '../../lib/storage';
 import { BriefView } from './BriefView';
 
 export function App() {
@@ -11,17 +11,22 @@ export function App() {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [status, setStatus] = useState<RunStatus>({ running: false });
   const [loaded, setLoaded] = useState(false);
+  const [reconnect, setReconnect] = useState<string[]>([]);
+  const [refreshError, setRefreshError] = useState<string>();
 
   useEffect(() => {
-    void Promise.all([loadBrief(), loadSettings(), loadStatus()]).then(([b, s, st]) => {
+    void Promise.all([loadBrief(), loadSettings(), loadStatus(), loadReconnectAccounts()]).then(([b, s, st, ids]) => {
       setBrief(b);
       setSettings(s);
       setStatus(st);
+      setReconnect(ids);
       setLoaded(true);
     });
     const offs = [
       onKeyChange<BriefResult>('brief', setBrief),
       onKeyChange<RunStatus>('status', (v) => setStatus(v ?? { running: false })),
+      onKeyChange<Settings>('settings', (v) => setSettings(normalizeSettings(v))),
+      onKeyChange<string[]>('oauthReconnect', (ids) => setReconnect(ids ?? [])),
     ];
     return () => offs.forEach((off) => off());
   }, []);
@@ -35,7 +40,12 @@ export function App() {
       brief={brief}
       configured={configured}
       running={status.running}
-      onRefresh={() => void send({ type: 'refresh' })}
+      reconnectAccounts={settings?.accounts.filter((account) => reconnect.includes(account.accountId)) ?? []}
+      refreshError={refreshError}
+      onRefresh={() => {
+        setRefreshError(undefined);
+        void send({ type: 'refresh' }).catch(() => setRefreshError('Downlink could not refresh the brief. Try again.'));
+      }}
       onOpenSettings={() => void browser.runtime.openOptionsPage()}
     />
   );

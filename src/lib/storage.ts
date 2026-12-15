@@ -17,8 +17,9 @@ export async function loadSettings(): Promise<Settings> {
   return normalizeSettings(got[SETTINGS_KEY]);
 }
 
-export async function saveSettings(settings: Settings): Promise<void> {
-  await browser.storage.local.set({ [SETTINGS_KEY]: settings });
+export async function loadReconnectAccounts(): Promise<string[]> {
+  const got = await browser.storage.local.get('oauthReconnect');
+  return (got.oauthReconnect as string[] | undefined) ?? [];
 }
 
 export async function loadBrief(): Promise<BriefResult | null> {
@@ -40,7 +41,7 @@ export async function saveStatus(status: RunStatus): Promise<void> {
 }
 
 /** Subscribe to changes of one key; returns an unsubscribe function. */
-export function onKeyChange<T>(key: 'settings' | 'brief' | 'status', cb: (value: T) => void): () => void {
+export function onKeyChange<T>(key: 'settings' | 'brief' | 'status' | 'oauthReconnect', cb: (value: T) => void): () => void {
   const listener = (changes: Record<string, { newValue?: unknown }>, area: string) => {
     if (area === 'local' && key in changes) cb(changes[key]!.newValue as T);
   };
