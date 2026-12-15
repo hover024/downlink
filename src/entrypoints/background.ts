@@ -64,7 +64,7 @@ export default defineBackground(() => {
 
   // sendResponse + `return true` works the same in Chrome and Firefox.
   browser.runtime.onMessage.addListener((message: Message, _sender, sendResponse) => {
-    let job: Promise<void>;
+    let job: Promise<void | string>;
     switch (message?.type) {
       case 'refresh': job = generate(); break;
       case 'save-settings': job = savePreferences(message.settings).then(schedule); break;
@@ -73,7 +73,7 @@ export default defineBackground(() => {
       default: return false;
     }
     job.then(
-      () => sendResponse(true),
+      (result) => sendResponse(result ?? true),
       (e: unknown) => sendResponse({ error: e instanceof Error ? e.message : String(e) }),
     );
     return true;

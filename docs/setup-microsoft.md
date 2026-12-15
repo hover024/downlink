@@ -4,7 +4,7 @@ Use one Microsoft Entra app registration for the work or school accounts you wan
 
 ## 1. Copy your redirect URI
 
-Open Downlink **Settings → Accounts** and click **Copy** next to **OAuth redirect URI**. Copy it from each browser build you use. Firefox and Zen use a URI under `extensions.allizom.org`. Chrome uses a URI under `chromiumapp.org`. Register the exact values, including the trailing slash.
+Open Downlink **Settings → + Integration → Microsoft 365** and click **Copy redirect URI** on the sign-in screen. If you already have an account, choose **Connect another account** to open that screen. Copy the URI from each browser build you use. Firefox and Zen use a URI under `extensions.allizom.org`. Chrome uses a URI under `chromiumapp.org`. Register the exact values, including the trailing slash.
 
 The Firefox extension ID is pinned in the manifest. For an unpacked Chrome build, set the manifest's `key` to the **public** extension key. In WXT this can be set as `key` in the Chrome manifest returned by `wxt.config.ts`. If you already have a Chrome Web Store item, use the public key for that item. Reload the extension and copy the redirect URI again after setting the key. See [Chrome's manifest key guide](https://developer.chrome.com/docs/extensions/reference/manifest/key).
 
@@ -25,9 +25,9 @@ If you see **Need admin approval**, ask the administrator of the tenant you are 
 
 ## 4. Connect and test
 
-1. Paste the client ID into **Settings → Accounts** and click **Connect Microsoft account**. Allow only the Microsoft login and Graph origins requested by the extension.
-2. Connect again for your second tenant. Each entry displays its tenant ID.
-3. Add **Microsoft 365 Calendar**, **Microsoft 365 Mail**, or **Microsoft Teams chats** under **Sources** and choose the account for each. Click **Save and generate now**.
+1. Paste the client ID in the Microsoft sign-in screen and click **Sign in with Microsoft**. Allow the Microsoft login and Graph origins requested by the extension.
+2. Select **Teams chats**, **Outlook Inbox**, or **Outlook Calendar** for that account and click **Add selected services**. Review the settings for each under **Sources**.
+3. Use **Connect another account** to add another account in the same or a different tenant. Each entry displays its tenant ID. Use **Add services** next to an account to add a service later. Click **Save and generate now** when ready.
 4. For a live smoke test, leave an inbox email and a Teams chat unread before generating. Confirm they remain unread in Outlook and Teams after collection.
 
 Entra SPA refresh tokens have a 24-hour lifetime from their original issuance. Downlink tries the refresh token first. If it has expired or sign-in is required, Downlink tries silent sign-in using the existing browser session. If the tenant requires interaction or that session is unavailable, the new tab and Settings show **Needs reconnect**. Reconnect from Settings. Scheduled collection never opens an interactive login window. [Microsoft token lifetime and renewal](https://learn.microsoft.com/en-us/entra/identity-platform/scenario-spa-acquire-token).

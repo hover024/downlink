@@ -6,7 +6,8 @@ import { send } from '../../lib/messages';
 import { loadSettings, onKeyChange } from '../../lib/storage';
 import { providers } from '../../providers';
 import { sources } from '../../sources';
-import { Accounts } from './Accounts';
+import { Integrations } from './Integrations';
+import { addMicrosoftSources, createSource } from './integration-sources';
 
 const LANGUAGES = [
   { value: 'en', label: 'English' },
@@ -23,8 +24,6 @@ const PRIVACY: { value: PrivacyMode; label: string }[] = [
   { value: 'redacted', label: 'Send times only (redact titles)' },
   { value: 'local', label: 'Keep local, show as list' },
 ];
-
-const newId = () => Math.random().toString(36).slice(2, 10);
 
 function Field({ field, value, accounts, onChange }: {
   field: SettingField;
@@ -153,7 +152,6 @@ export function Options() {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [saved, setSaved] = useState<'idle' | 'saved' | 'error'>('idle');
   const [message, setMessage] = useState('');
-  const [addType, setAddType] = useState(Object.keys(sources)[0]!);
 
   useEffect(() => {
     void loadSettings().then(setSettings);
@@ -176,23 +174,6 @@ export function Options() {
   };
 
   const provider = providers[settings.provider.id] ?? providers.anthropic!;
-
-  const addSource = () => {
-    const src = sources[addType]!;
-    update({
-      sources: [
-        ...settings.sources,
-        {
-          instanceId: newId(),
-          sourceId: src.id,
-          label: src.name,
-          enabled: true,
-          privacy: src.defaultPrivacy,
-          config: { ...src.defaultConfig },
-        },
-      ],
-    });
-  };
 
   const onSave = async (thenRefresh: boolean) => {
     // Ask for any extra hosts first, while we're still inside the click gesture.
@@ -300,18 +281,23 @@ export function Options() {
         </div>
       </section>
 
-      <Accounts
+      <Integrations
         accounts={settings.accounts}
+        instances={settings.sources}
         clientId={settings.oauth.microsoftClientId ?? ''}
         onChangeClientId={(microsoftClientId) => {
           setSettings((draft) => draft && { ...draft, oauth: { ...draft.oauth, microsoftClientId } });
           setSaved('idle');
         }}
+        onAddSource={(source) => update({ sources: [...settings.sources, createSource(source)] })}
+        onAddMicrosoft={(accountId, selected) => {
+          update({ sources: addMicrosoftSources(settings.sources, accountId, selected) });
+        }}
       />
 
       <section>
         <h2>Sources</h2>
-        {settings.sources.length === 0 && <p className="muted">No sources yet. Add a calendar, weather or reminders below.</p>}
+        {settings.sources.length === 0 && <p className="muted">Use + Integration to choose a source.</p>}
         {settings.sources.map((inst, i) => (
           <SourceCard
             key={inst.instanceId}
@@ -321,17 +307,6 @@ export function Options() {
             onRemove={() => update({ sources: settings.sources.filter((_, j) => j !== i) })}
           />
         ))}
-        <div className="add">
-          <select value={addType} onChange={(e) => setAddType(e.target.value)}>
-            {Object.values(sources).map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </select>
-          <button onClick={addSource}>Add source</button>
-        </div>
-        <p className="muted small">{sources[addType]?.description}</p>
       </section>
 
       <div className="savebar">

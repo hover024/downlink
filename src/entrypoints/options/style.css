@@ -41,10 +41,45 @@
 button.link { border: none; background: none; color: var(--muted); padding: 0; text-decoration: underline; }
 button.link:hover { color: var(--danger); }
 
-.add { display: flex; gap: 8px; margin-top: 8px; }
-.add select { flex: 1; }
 .account-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.account-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; margin-top: 12px; }
+.account-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin: 12px 0 0; }
+.account-details { min-width: 0; overflow-wrap: anywhere; }
+.integration-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
+.integration-header h2, .integration-header h3 { margin: 0; }
+.integration-dialog {
+  width: min(520px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  padding: clamp(16px, 5vw, 24px);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 16px 48px rgb(0 0 0 / 20%);
+}
+.integration-dialog::backdrop { background: rgb(0 0 0 / 44%); }
+.integration-dialog .integration-header { margin-bottom: 16px; }
+.integration-catalogue { display: grid; gap: 8px; }
+.integration-option {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  text-align: left;
+  border-radius: 8px;
+}
+.integration-option span { color: var(--muted); font-size: 13px; }
+.integration-unavailable { background: var(--bg); color: var(--muted); }
+.integration-services {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0 16px;
+  padding: 8px 12px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.integration-services label { display: flex; align-items: center; gap: 8px; }
+.integration-services input { width: auto; margin: 0; }
+.integration-services .muted { margin-inline-start: auto; }
+.integration-dialog .field + .account-actions { margin-top: 16px; }
 
 .savebar {
   position: fixed;
