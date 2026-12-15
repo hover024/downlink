@@ -40,6 +40,21 @@ flowchart LR
 | Weather (Open-Meteo) | Daily summary, plus a cycling (wind/rain) or astronomy (cloud cover tonight) focus | Free, no key. |
 | Reminders & countdowns | `2027-03-01 Lease buyout` countdowns and `monthly 20-30 …` reminders | Fully local data. |
 
+### Fitness cards
+
+The new tab can also show fitness data under **Settings → Fitness**. These cards are stored in the browser and stay outside the AI brief.
+
+| Card | What it shows | Setup |
+| --- | --- | --- |
+| Garmin Connect | Latest workout, sleep duration and Body Battery | Connect your own Garmin account with a Personal API key. Refreshes on the daily schedule or when you click **Update Garmin**. |
+| Strava export | Latest five workouts by activity date, with distance and time where available | Import your `activities.csv` from Strava's account archive. Reimport to update. |
+
+**Garmin.** Create a [Personal API key](https://developer.garmin.com/gc-developer-program/personal/personal-api/) in Garmin Connect Web. Enter it in Downlink along with your device model for attribution, then click **Connect Garmin** and allow the Garmin host. The extension sends the key to Garmin's token endpoint, caches the short-lived token locally and uses GET to read the selected metrics. The key stays out of normal settings and version control. Replace the key when it expires, and sync your device in Garmin Connect to make fresh metrics available. **Disconnect and clear** removes the local key, token and card.
+
+**Strava.** Request your [Strava account archive](https://support.strava.com/en-us/articles/15401919-how-do-i-export-my-strava-data), unzip it and select `activities.csv` under **Fitness**. The importer accepts the English activity headers and files up to 12 MB. It keeps only the displayed activity summaries and counts. This is a local file import. [Strava's API policy](https://www.strava.com/legal/api_policy) restricts use of API data in AI applications.
+
+To try the fitness UI without connecting an account, click **Try example data** in the Strava section and open a new tab. The card labels these workouts as examples.
+
 ## Install (development)
 
 Requires Node 22+.
@@ -68,6 +83,7 @@ src/
   sources/       one file per source + registry
   providers/     one file per LLM provider + registry
   lib/           thin wrappers over browser.storage and messaging
+  fitness/       Garmin Personal API and local Strava import, separate from the AI pipeline
   entrypoints/
     background.ts   alarms, catch-up, message handling
     newtab/         the brief
