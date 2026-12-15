@@ -8,7 +8,7 @@
 - **Pluggable.** A source is one file implementing one interface.
 - **Cross-browser.** Firefox, Zen, Chrome, Edge, Brave: one codebase via [WXT](https://wxt.dev).
 
-> Status: early. The core pipeline, three sources and two providers work; Microsoft 365 / Google OAuth, Bedrock and more sources are on the [roadmap](#roadmap).
+> Status: early. Microsoft 365 sources use a Microsoft Entra app you register yourself. Google OAuth, Bedrock and more sources are on the [roadmap](#roadmap).
 
 ## How it works
 
@@ -37,6 +37,9 @@ flowchart LR
 | Source | What it gives | Notes |
 | --- | --- | --- |
 | Calendar (ICS link) | Today's events, recurrences and exceptions resolved | Outlook/Teams, Google, iCloud, Proton. Works where OAuth apps are blocked. |
+| Microsoft 365 Calendar | Events and meeting links | [Connect a work or school account](docs/setup-microsoft.md). |
+| Microsoft 365 Mail | Unread Inbox messages, short previews and unread count | Supports accounts in several tenants. |
+| Microsoft Teams chats | Unread one-to-one and group chat messages | Uses Graph's read timestamp. |
 | Weather (Open-Meteo) | Daily summary, plus a cycling (wind/rain) or astronomy (cloud cover tonight) focus | Free, no key. |
 | Reminders & countdowns | `2027-03-01 Lease buyout` countdowns and `monthly 20-30 …` reminders | Fully local data. |
 
@@ -83,7 +86,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md#adding-a-source). In short: implement `Sou
 
 ## Roadmap
 
-- [ ] Microsoft 365 via Graph: calendar and unread mail, several accounts and tenants
+- [x] Microsoft 365 via Graph: calendar, unread mail and Teams chats, several accounts and tenants
 - [ ] Google Calendar and Gmail
 - [ ] Amazon Bedrock provider
 - [ ] RSS / news with keyword filters
@@ -95,6 +98,14 @@ See [CONTRIBUTING.md](CONTRIBUTING.md#adding-a-source). In short: implement `Sou
 ## Privacy
 
 Downlink has no backend and no analytics. Network requests go only to the sources you enable and to the model provider you configure, directly from your browser. Your API key is stored in `browser.storage.local` on your machine. Choose `redacted` or `local` for any source you don't want a model to read.
+
+### Read-only by design
+
+1. Microsoft OAuth requests delegated read permissions for Graph. OAuth tokens live under a separate local storage key and stay out of settings.
+2. The API fetch guard allows only GET and rejects redirects on protected API hosts. A separate client handles token exchanges with Entra.
+3. Outlook mail requests select headers and short previews, without fetching full email bodies. Teams requests use read timestamps and fetch chat previews and a limited number of recent messages. Collection preserves unread status.
+
+The Microsoft 365 sources default to `redacted` before sending anything to the model. See [Microsoft 365 setup](docs/setup-microsoft.md) for registration, tenant consent and reconnect troubleshooting.
 
 ## License
 
