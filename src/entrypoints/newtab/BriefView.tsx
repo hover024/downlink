@@ -1,3 +1,6 @@
+import { GARMIN_CARD, STRAVA_CARD } from '../../fitness/storage';
+import { useFitnessCard } from '../../fitness/use-card';
+import { FitnessPanel } from './FitnessPanel';
 import { useEffect, useState } from 'react';
 import type { Account, BriefItem, BriefResult } from '../../core/types';
 
@@ -44,6 +47,8 @@ function RawItem({ item }: { item: BriefItem }) {
 
 export function BriefView({ brief, configured, running, reconnectAccounts, refreshError, onRefresh, onOpenSettings }: Props) {
   const now = useClock();
+  const garmin = useFitnessCard(GARMIN_CARD);
+  const strava = useFitnessCard(STRAVA_CARD);
   const doc = brief?.document ?? null;
   const byId = new Map((brief?.items ?? []).map((i) => [i.id, i]));
 
@@ -74,7 +79,7 @@ export function BriefView({ brief, configured, running, reconnectAccounts, refre
       {refreshError && <p className="problems small" role="alert">{refreshError}</p>}
 
       {!configured && (
-        <section className="empty">
+        <section className="empty" hidden={!!(garmin || strava)}>
           <h1>Your morning brief lives here.</h1>
           <p className="muted">Add a calendar, weather or reminders and an API key, and Downlink writes a short summary every morning.</p>
           <button className="primary" onClick={onOpenSettings}>
@@ -147,6 +152,8 @@ export function BriefView({ brief, configured, running, reconnectAccounts, refre
           ))}
         </aside>
       )}
+
+      <FitnessPanel garmin={garmin} strava={strava} />
 
       {brief && (
         <footer className="meta small muted">

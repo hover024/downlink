@@ -96,3 +96,5 @@ button.link:hover { color: var(--danger); }
   border-top: 1px solid var(--line);
 }
 .error { color: var(--danger); }
+.fitness-source-title { font-size: 15px; margin: 0 0 8px; }
+.fitness-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 8px; }

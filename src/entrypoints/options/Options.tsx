@@ -1,3 +1,4 @@
+import { FitnessSettings } from './FitnessSettings';
 import { useEffect, useId, useState } from 'react';
 import { browser } from 'wxt/browser';
 import { normalizeSettings, type Settings } from '../../core/settings';
@@ -318,6 +319,8 @@ export function Options() {
           />
         ))}
       </section>
+
+      <FitnessSettings />
 
       <div className="savebar">
         <button className="primary" onClick={() => void onSave(false)}>

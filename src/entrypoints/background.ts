@@ -2,6 +2,7 @@ import { browser } from 'wxt/browser';
 import { defineBackground } from 'wxt/utils/define-background';
 import { runPipeline } from '../core/pipeline';
 import { isBriefStale, nextBriefAt } from '../core/settings';
+import { handleGarminMessage, refreshGarmin } from '../fitness/garmin';
 import type { Message } from '../lib/messages';
 import { connectGoogle, connectMicrosoft, disconnectAccount, getAccessToken, savePreferences } from '../lib/oauth/accounts';
 import { readOnlyFetch } from '../lib/read-only-fetch';
@@ -55,12 +56,13 @@ export default defineBackground(() => {
 
   browser.runtime.onStartup.addListener(async () => {
     await schedule();
-    await catchUp();
+    await Promise.all([catchUp(), refreshGarmin(true)]);
   });
 
   browser.alarms.onAlarm.addListener(async (alarm) => {
-    if (alarm.name === ALARM) await generate();
+    if (alarm.name === ALARM) await Promise.all([generate(), refreshGarmin()]);
   });
+  browser.runtime.onMessage.addListener(handleGarminMessage);
 
   // sendResponse + `return true` works the same in Chrome and Firefox.
   browser.runtime.onMessage.addListener((message: Message, _sender, sendResponse) => {
