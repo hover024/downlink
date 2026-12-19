@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { requireSiteAccess } from '../src/lib/data-consent';
 import { handleGithubMessage, getGithubAccessToken } from '../src/lib/oauth/github-account';
 import { renewGithubToken } from '../src/lib/oauth/github-device';
 import type { GithubConnectionStatus, GithubMessage } from '../src/lib/oauth/github-messages';
@@ -92,6 +93,18 @@ describe('GitHub device flow', () => {
     const second = await message({ type: 'github-start', clientId: CLIENT });
     now += 900_000;
     expect((await message({ type: 'github-poll', attemptId: second.attempt!.id })).attempt).toBeUndefined();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('reports revoked browser access while preserving the GitHub account', async () => {
+    fetchMock.mockResolvedValueOnce(Response.json(CODE)).mockResolvedValueOnce(Response.json(TOKEN));
+    const start = await message({ type: 'github-start', clientId: CLIENT });
+    now += 5_000;
+    await message({ type: 'github-poll', attemptId: start.attempt!.id });
+    vi.mocked(requireSiteAccess).mockRejectedValueOnce(new Error('Host access revoked'));
+    await expect(message({ type: 'github-status' })).resolves.toMatchObject({ connected: true, accessGranted: false });
+    await expect(message({ type: 'github-status' })).resolves.toMatchObject({ connected: true, accessGranted: true });
+    await expect(getGithubAccessToken()).resolves.toBe(TOKEN.access_token);
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 

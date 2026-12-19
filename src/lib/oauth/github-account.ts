@@ -44,6 +44,7 @@ async function status(): Promise<GithubConnectionStatus> {
   return {
     clientId: pending?.clientId ?? stored?.clientId,
     connected: Boolean(stored?.token),
+    accessGranted: stored?.token ? await requireGithubPermissions().then(() => true, () => false) : false,
     needsReconnect: Boolean(stored && !stored.token),
     attempt,
   };

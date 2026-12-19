@@ -3,6 +3,7 @@ import { browser } from 'wxt/browser';
 export interface GithubConnectionStatus {
   clientId?: string;
   connected: boolean;
+  accessGranted: boolean;
   needsReconnect: boolean;
   attempt?: { id: string; userCode: string; nextPollAt: number; expiresAt: number };
 }

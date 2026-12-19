@@ -42,11 +42,11 @@ export function GithubConnection({ dataPermissions, added, onAdd, onBack }: Prop
           if (!next.attempt && !next.connected) setError('This GitHub sign-in code expired. Start again.');
         }
       } catch (failure) {
-        if (!active) return;
-        setError(failure instanceof Error ? failure.message : 'GitHub sign-in was interrupted.');
-        setPollPaused(true);
         const current = await sendGithub({ type: 'github-status' }).catch(() => undefined);
-        if (active && current) setStatus(current);
+        if (!active) return;
+        if (current) setStatus(current);
+        setError(failure instanceof Error ? failure.message : 'GitHub sign-in was interrupted.');
+        setPollPaused(current === undefined || current.attempt !== undefined);
       }
     }, Math.max(100, Math.min(attempt.nextPollAt, attempt.expiresAt) - Date.now()));
     return () => { active = false; window.clearTimeout(timer); };
@@ -66,9 +66,13 @@ export function GithubConnection({ dataPermissions, added, onAdd, onBack }: Prop
     }
   };
 
-  const connect = () => run(async () => {
+  const requestAccess = async () => {
     const granted = await requestDataPermissions({ origins: GITHUB_ORIGINS }, GITHUB_DATA, dataPermissions);
-    if (!granted) throw new Error('Allow access to GitHub to connect.');
+    if (!granted) throw new Error('Allow access to GitHub to read notifications.');
+  };
+
+  const connect = () => run(async () => {
+    await requestAccess();
     return sendGithub({ type: 'github-start', clientId: clientId.trim() });
   });
 
@@ -88,9 +92,15 @@ export function GithubConnection({ dataPermissions, added, onAdd, onBack }: Prop
         </>
       ) : status?.connected ? (
         <>
-          <p role="status">GitHub connected.</p>
+          <p role="status">{status.accessGranted ? 'GitHub connected.' : 'GitHub is connected. Downlink needs browser access to read notifications.'}</p>
           <div className="account-actions">
-            {!added && <button className="primary" disabled={pending} onClick={onAdd}>Add GitHub Notifications</button>}
+            {!status.accessGranted && (
+              <button className="primary" disabled={pending} onClick={() => void run(async () => {
+                await requestAccess();
+                return sendGithub({ type: 'github-status' });
+              })}>Restore GitHub access</button>
+            )}
+            {status.accessGranted && !added && <button className="primary" disabled={pending} onClick={onAdd}>Add GitHub Notifications</button>}
             <button disabled={pending} onClick={() => void run(() => sendGithub({ type: 'github-disconnect' }))}>Disconnect GitHub</button>
           </div>
         </>
@@ -100,7 +110,10 @@ export function GithubConnection({ dataPermissions, added, onAdd, onBack }: Prop
             <label className="field">
               <span className="label">GitHub OAuth App Client ID</span>
               <input value={clientId} onChange={(event) => setClientId(event.target.value)} disabled={pending} autoComplete="off" />
-              <span className="help">Use the public Client ID of an OAuth App with Device Flow enabled.</span>
+              <span className="help">
+                Use the public Client ID of an OAuth App with Device Flow enabled.{' '}
+                <a href="https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/creating-an-oauth-app" target="_blank" rel="noreferrer">Create a GitHub OAuth App</a>
+              </span>
             </label>
           )}
           <div className="account-actions">
