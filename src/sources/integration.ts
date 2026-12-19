@@ -3,6 +3,8 @@ import type { Source, SourceConfig } from '../core/types';
 
 /** Everything the brief and integration picker need from a source module. */
 export interface SourceIntegration<C extends SourceConfig = SourceConfig> extends Source<C> {
+  /** The source appears under its connection flow in the integration picker. */
+  requiresConnection?: true;
   dataPermissions: {
     /** Data sent to the source service itself. Account sign-in grants its own permissions. */
     collect: readonly DataType[];

@@ -10,6 +10,8 @@ import { requireDataPermissions, requireSiteAccess } from '../lib/data-consent';
 import {
   connectGoogle, connectMicrosoft, disconnectAccount, getAccessToken, getBriefRevision, saveBriefForRevision, savePreferences,
 } from '../lib/oauth/accounts';
+import { getGithubAccessToken, handleGithubMessage } from '../lib/oauth/github-account';
+import { GITHUB_ACCOUNT_ID } from '../lib/oauth/github-config';
 import { readOnlyFetch } from '../lib/read-only-fetch';
 import { loadBrief, loadSettings, saveStatus } from '../lib/storage';
 import { providers } from '../providers';
@@ -50,7 +52,9 @@ async function runGeneration(revision: number) {
         await requireDataPermissions(data);
         await requireSiteAccess(origins);
       },
-      getAccessToken: (...args) => requireDataPermissions(accountData).then(() => getAccessToken(...args)),
+      getAccessToken: (id, rejectedToken) => id === GITHUB_ACCOUNT_ID
+        ? getGithubAccessToken(rejectedToken)
+        : requireDataPermissions(accountData).then(() => getAccessToken(id, rejectedToken)),
       allowModel: async () => {
         if (!settings.modelConsent) throw new Error('Enable model sharing in Settings to generate an AI brief.');
         await requireDataPermissions(modelData(settings, sources));
@@ -90,6 +94,7 @@ export default defineBackground(() => {
     if (alarm.name === ALARM) await Promise.all([schedule(), catchUp(), refreshGarmin()]);
   });
   browser.runtime.onMessage.addListener(handleGarminMessage);
+  browser.runtime.onMessage.addListener(handleGithubMessage);
 
   // sendResponse + `return true` works the same in Chrome and Firefox.
   browser.runtime.onMessage.addListener((message: Message, _sender, sendResponse) => {

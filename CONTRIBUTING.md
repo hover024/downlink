@@ -64,7 +64,8 @@ export const hackerNewsSource: SourceIntegration<Config> = {
 
 Sources without an account field are listed directly under **+ Integration**.
 The [reminder module](src/sources/reminders.ts) is a complete example of a local source.
-The [weather module](src/sources/weather.ts) declares network access for its forecast API.
+The [RSS / Atom module](src/sources/rss.ts) shows user-entered site permissions, parsing
+without browser APIs and [fixtures for two feed formats](tests/rss.test.ts).
 
 For Microsoft or Google, declare an account field such as
 `{ key: 'account', label: 'Account', type: 'account', provider: 'microsoft' }`.
@@ -73,6 +74,9 @@ The picker lists it under the provider and associates the selected account. Use
 API helper and test the collector with a fixture. For a new provider, add the sign-in
 and data-permission flow along with its first source. The [Gmail module](src/sources/gmail.ts)
 shows both the account field and the additional permission for full sharing.
+The [GitHub module](src/sources/github-notifications.ts) uses `requiresConnection` to
+appear only under its device sign-in flow. The source asks `ctx.getAccessToken` for the
+token and keeps credentials out of its settings.
 
 Guidelines:
 

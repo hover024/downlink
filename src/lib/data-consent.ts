@@ -13,7 +13,7 @@ export function detectDataPermissions(): Promise<boolean> {
   return grantedData().then((data) => data !== undefined);
 }
 
-export function requestDataPermissions(permissions: Permissions, data: DataType[], supported: boolean): Promise<boolean> {
+export function requestDataPermissions(permissions: Permissions, data: readonly DataType[], supported: boolean): Promise<boolean> {
   if (supported && data.length) permissions = { ...permissions, data_collection: [...new Set(data)] };
   if (!permissions.origins?.length && !permissions.permissions?.length && !permissions.data_collection?.length) {
     return Promise.resolve(true);

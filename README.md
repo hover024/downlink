@@ -51,6 +51,8 @@ flowchart LR
 | Microsoft Teams chats | Unread one-to-one and group chat messages | Uses Graph's read timestamp. |
 | Gmail Inbox | Inbox messages received today, with an unread-only filter | [Connect one Google account on macOS](docs/setup-gmail.md). |
 | Google Calendar | Today's events from the primary calendar | Uses the same Google account as Gmail Inbox. |
+| GitHub Notifications | Unread review requests, mentions and team mentions | [Connect GitHub using Device Flow](docs/setup-github.md). |
+| RSS / Atom feed | Recent headlines and short previews from public feeds | Add one source per feed using its final HTTPS URL. |
 | Weather (Open-Meteo) | Daily summary, plus a cycling (wind/rain) or astronomy (cloud cover tonight) focus | Free, no key. |
 | Reminders & countdowns | `2027-03-01 Lease buyout` countdowns and `monthly 20-30 …` reminders | Fully local data. |
 
@@ -110,9 +112,10 @@ Implement `SourceIntegration` in `src/sources/<name>.ts`. Declare its settings a
 - [x] Microsoft 365 via Graph: calendar, unread mail and Teams chats, several accounts and tenants
 - [x] Gmail Inbox and Google Calendar on macOS via a local OAuth helper
 - [ ] Amazon Bedrock provider
-- [ ] RSS / news with keyword filters
+- [x] RSS / Atom headlines from public feeds
+- [ ] RSS keyword filters
 - [ ] Market quotes and exchange rates
-- [ ] GitHub notifications and PRs awaiting review
+- [x] GitHub notifications for review requests and mentions
 - [ ] Sidebar panel (Firefox `sidebar_action`, Chrome side panel)
 - [ ] Signed store releases. See the [release checklist](docs/release.md).
 

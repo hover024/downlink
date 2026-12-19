@@ -1,3 +1,4 @@
+import { githubNotificationsSource } from './github-notifications';
 import { gmailSource } from './gmail';
 import { googleCalendarSource } from './google-calendar';
 import { icsSource } from './ics';
@@ -24,4 +25,5 @@ export const sources: Record<string, SourceIntegration<any>> = Object.assign(Obj
   [teamsChatsSource.id]: teamsChatsSource,
   [gmailSource.id]: gmailSource,
   [googleCalendarSource.id]: googleCalendarSource,
+  [githubNotificationsSource.id]: githubNotificationsSource,
 } satisfies Record<string, SourceIntegration<any>>);

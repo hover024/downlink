@@ -40,6 +40,13 @@ export async function saveBriefForRevision(brief: BriefResult, revision: number)
   });
 }
 
+export function clearAccountBrief(): Promise<void> {
+  return writeAccountState(async () => {
+    await browser.storage.local.set({ brief: null });
+    briefRevision++;
+  });
+}
+
 async function updateSettings(data: { settings: Settings; tokens?: TokenStore; oauthReconnect?: string[] }, clearBrief: boolean) {
   // Store the new settings and eviction together. Generation commits through the same queue.
   const update: typeof data & { brief?: null } = clearBrief ? { ...data, brief: null } : data;

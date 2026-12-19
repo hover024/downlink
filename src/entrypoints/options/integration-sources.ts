@@ -6,7 +6,7 @@ const accountServices = Object.values(sources).flatMap((source) =>
 );
 
 export const standaloneSources = Object.values(sources).filter(
-  (source) => !source.settings.some((field) => field.type === 'account'),
+  (source) => !source.requiresConnection && !source.settings.some((field) => field.type === 'account'),
 );
 
 export function createSource(source: Source, config: SourceConfig = {}): SourceInstance {
