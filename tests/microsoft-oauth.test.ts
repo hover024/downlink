@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defaultSettings, normalizeSettings } from '../src/core/settings';
-import { connectMicrosoft, disconnectAccount, getAccessToken, savePreferences } from '../src/lib/oauth/accounts';
+import { connectMicrosoft, disconnectAccount, getAccessToken, getBriefRevision, saveBriefForRevision, savePreferences } from '../src/lib/oauth/accounts';
 import { MICROSOFT_SCOPES } from '../src/lib/oauth/microsoft-config';
 
 const fake = vi.hoisted(() => ({
@@ -107,6 +107,21 @@ describe('Microsoft 365 OAuth', () => {
     expect(Object.keys(fake.db.tokens as object)).toHaveLength(2);
     await savePreferences(defaultSettings());
     expect(normalizeSettings(fake.db.settings).accounts).toHaveLength(2);
+    expect(normalizeSettings(fake.db.settings).oauth.microsoftClientId).toBe(clientId);
+    expect(Object.keys(fake.db.tokens as object)).toHaveLength(2);
+    expect(await getAccessToken(accountId)).toBe('fixture-access-1');
+  });
+
+  it('clears the brief on changed preferences and refuses an older generation result', async () => {
+    const snapshot = { generatedAt: '2026-12-15T07:30:00Z', document: null, items: [], groups: [], errors: [] };
+    const before = getBriefRevision();
+    await saveBriefForRevision(snapshot, before);
+    expect(fake.db.brief).toEqual(snapshot);
+    await savePreferences({ ...defaultSettings(), persona: 'New preferences' });
+    await saveBriefForRevision(snapshot, before);
+    expect(fake.db.brief).toBeNull();
+    await saveBriefForRevision(snapshot, getBriefRevision());
+    expect(fake.db.brief).toEqual(snapshot);
   });
 
   it('rejects a mismatched OAuth state before exchanging any code', async () => {

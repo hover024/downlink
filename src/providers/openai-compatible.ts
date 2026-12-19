@@ -30,6 +30,7 @@ export const openAICompatibleProvider: LLMProvider = {
 
     const res = await fetchImpl(`${base}/chat/completions`, {
       method: 'POST',
+      redirect: 'error',
       signal: req.signal,
       headers,
       body: JSON.stringify({

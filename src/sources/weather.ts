@@ -108,6 +108,7 @@ export const weatherSource: Source<WeatherConfig> = {
   description: 'Today’s forecast for one place, with optional cycling or astronomy focus. Free, no key needed.',
   defaultPrivacy: 'full',
   defaultConfig: { place: 'Gdańsk', latitude: 54.352, longitude: 18.6466, preset: 'general' },
+  requiredOrigins: () => ['https://api.open-meteo.com/*'],
   settings: [
     { key: 'place', label: 'Place name', type: 'text', required: true },
     { key: 'latitude', label: 'Latitude', type: 'number', step: 0.0001, min: -90, max: 90 },

@@ -1,5 +1,7 @@
 import { browser } from 'wxt/browser';
+import { garminData } from '../core/data-permissions';
 import { localDateKey } from '../core/dates';
+import { requireDataPermissions } from '../lib/data-consent';
 import { createGarminApi, GarminHttpError, type GarminToken } from './garmin-api';
 import type { GarminMessage } from './messages';
 import type { GarminCard } from './models';
@@ -58,6 +60,7 @@ export async function connectGarmin(apiKey: string, device: string): Promise<voi
   if (!/^[!-~]{1,4096}$/.test(apiKey)) throw new Error('Enter a valid Garmin Personal API key.');
   if (!device || device.length > 80) throw new Error('Enter the model printed on your Garmin device or listed in Garmin Connect.');
 
+  await requireDataPermissions(garminData);
   const revision = crypto.randomUUID();
   await write(async () => {
     const token = await api.exchange(apiKey);
@@ -92,6 +95,7 @@ async function refresh(connection: GarminConnection, ifStale: boolean): Promise<
   if (ifStale && previous?.summary?.day === localDateKey(new Date(), timeZone)) return;
 
   try {
+    await requireDataPermissions(garminData);
     if (connection.token.expiresAt <= Date.now() + EXPIRY_MARGIN_MS) {
       connection.token = await api.exchange(connection.apiKey);
     }

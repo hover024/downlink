@@ -1,31 +1,39 @@
 import { defineConfig } from 'wxt';
+import { optionalDataTypes } from './src/core/data-permissions';
+import { optionalWebHosts } from './src/core/host-permissions';
 
 // https://wxt.dev/api/config.html
 export default defineConfig({
   srcDir: 'src',
+  publicDir: 'src/public',
   modules: ['@wxt-dev/module-react'],
+  zip: {
+    includeSources: [
+      'src/**/*', 'native/gmail/*.swift', 'native/gmail/install.sh', 'docs/*.md', 'docs/demo.png',
+      'package.json', 'package-lock.json', 'tsconfig.json', 'wxt.config.ts', 'README.md', 'CONTRIBUTING.md', 'LICENSE',
+    ],
+    excludeSources: ['**/.env*', '**/*.{pem,key,p12,ics}', '**/client_secret*.json'],
+  },
   manifest: ({ browser, manifestVersion }) => {
-    // Hosts every user needs. Anything user-specific (an ICS feed, a self-hosted
-    // LLM endpoint) is requested at runtime from the options page instead.
-    const hosts = [
-      'https://api.anthropic.com/*',
-      'https://api.open-meteo.com/*',
-      'https://geocoding-api.open-meteo.com/*',
-    ];
-
     return {
       name: 'Downlink — AI Morning Brief',
       short_name: 'Downlink',
       description:
-        'AI morning brief for your new tab: calendar, mail, news and markets, summarized by an LLM. Local-first, bring your own key.',
-      permissions: ['storage', 'alarms', 'identity', ...(manifestVersion === 2 ? hosts : [])],
+        'Start your day with a new-tab brief from your calendar, inbox, weather and reminders. Try the demo without an account.',
+      icons: { 16: 'icons/16.png', 32: 'icons/32.png', 48: 'icons/48.png', 128: 'icons/128.png' },
+      permissions: ['storage', 'alarms', 'identity'],
       ...(manifestVersion === 3
-        ? { host_permissions: hosts, optional_host_permissions: ['https://*/*'], optional_permissions: ['nativeMessaging'] }
-        : { optional_permissions: ['https://*/*', 'nativeMessaging'] }),
+        ? { action: { default_title: 'Open Downlink' }, optional_host_permissions: optionalWebHosts, optional_permissions: ['nativeMessaging'] }
+        : { browser_action: { default_title: 'Open Downlink' }, optional_permissions: [...optionalWebHosts, 'nativeMessaging'] }),
       ...(browser === 'firefox'
         ? {
             browser_specific_settings: {
-              gecko: { id: 'downlink@hover024', strict_min_version: '128.0' },
+              gecko: {
+                id: 'downlink@hover024',
+                strict_min_version: '140.0',
+                data_collection_permissions: { required: ['none'], optional: [...optionalDataTypes] },
+              },
+              gecko_android: { strict_min_version: '142.0' },
             },
           }
         : {}),

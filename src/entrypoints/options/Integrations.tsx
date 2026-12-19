@@ -1,20 +1,22 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { browser } from 'wxt/browser';
+import { accountData } from '../../core/data-permissions';
 import type { Account, Source, SourceInstance } from '../../core/types';
+import { requestDataPermissions } from '../../lib/data-consent';
 import { send } from '../../lib/messages';
 import { GOOGLE_ORIGINS } from '../../lib/oauth/google-config';
 import { validateMicrosoftClientId } from '../../lib/oauth/microsoft';
 import { MICROSOFT_ORIGINS } from '../../lib/oauth/microsoft-config';
 import { loadReconnectAccounts, onKeyChange } from '../../lib/storage';
-import { getMicrosoftSources, standaloneSources, type MicrosoftSourceId } from './integration-sources';
+import { getAccountServices, standaloneSources } from './integration-sources';
 
 interface Props {
+  dataPermissions: boolean;
   accounts: Account[];
   instances: SourceInstance[];
   clientId: string;
-  onChangeClientId: (value: string) => void;
   onAddSource: (source: Source) => void;
-  onAddMicrosoft: (accountId: string, selected: MicrosoftSourceId[]) => void;
+  onAddMicrosoft: (accountId: string, selected: string[]) => void;
   onAddGoogle: (accountId: string) => void;
 }
 
@@ -33,7 +35,7 @@ function Notice({ feedback }: { feedback: Feedback | undefined }) {
   );
 }
 
-export function Integrations({ accounts, instances, clientId, onChangeClientId, onAddSource, onAddMicrosoft, onAddGoogle }: Props) {
+export function Integrations({ dataPermissions, accounts, instances, clientId, onAddSource, onAddMicrosoft, onAddGoogle }: Props) {
   const [reconnect, setReconnect] = useState<string[]>([]);
   const [pending, setPending] = useState(false);
   const [feedback, setFeedback] = useState<Feedback>();
@@ -42,7 +44,7 @@ export function Integrations({ accounts, instances, clientId, onChangeClientId, 
   const [selectedAccountId, setSelectedAccountId] = useState('');
   const [reconnectAccount, setReconnectAccount] = useState<Account>();
   const [clientDraft, setClientDraft] = useState('');
-  const [unselected, setUnselected] = useState<MicrosoftSourceId[]>([]);
+  const [unselected, setUnselected] = useState<string[]>([]);
   const [mac, setMac] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -51,12 +53,10 @@ export function Integrations({ accounts, instances, clientId, onChangeClientId, 
   const microsoftAccounts = accounts.filter((account) => account.provider === 'microsoft');
   const gmail = accounts.find((account) => account.provider === 'google');
   const gmailNeedsReconnect = gmail !== undefined && reconnect.includes(gmail.accountId);
-  const googleAdded = gmail !== undefined && ['gmail', 'google-calendar'].every((id) => (
-    instances.some((source) => source.sourceId === id && source.config.account === gmail.accountId)
-  ));
+  const googleAdded = gmail !== undefined && getAccountServices(instances, 'google', gmail.accountId).every(({ added }) => added);
   const connected = microsoftAccounts.filter((account) => !reconnect.includes(account.accountId));
   const selectedAccount = connected.find((account) => account.accountId === selectedAccountId);
-  const services = selectedAccount ? getMicrosoftSources(instances, selectedAccount.accountId) : [];
+  const services = selectedAccount ? getAccountServices(instances, 'microsoft', selectedAccount.accountId) : [];
   const toAdd = services.filter(({ id, added }) => !added && !unselected.includes(id)).map(({ id }) => id);
 
   useEffect(() => {
@@ -118,17 +118,16 @@ export function Integrations({ accounts, instances, clientId, onChangeClientId, 
     const id = clientDraft.trim().toLowerCase();
     validateMicrosoftClientId(id);
     // Permission prompts must begin in the click handler.
-    const granted = await browser.permissions.request({ origins: MICROSOFT_ORIGINS });
+    const granted = await requestDataPermissions({ origins: MICROSOFT_ORIGINS }, accountData, dataPermissions);
     if (!granted) throw new Error('Allow access to Microsoft sign-in and Graph to connect.');
     const accountId = await send({ type: 'connect-microsoft', clientId: id, accountId: reconnectAccount?.accountId });
-    onChangeClientId(id);
     chooseAccount(accountId);
     setStep('microsoft');
     setDialogFeedback({ text: 'Microsoft account connected.' });
   }, setDialogFeedback);
 
   const connectGoogle = () => run(async () => {
-    const granted = await browser.permissions.request({ permissions: ['nativeMessaging'], origins: GOOGLE_ORIGINS });
+    const granted = await requestDataPermissions({ permissions: ['nativeMessaging'], origins: GOOGLE_ORIGINS }, accountData, dataPermissions);
     if (!granted) throw new Error('Allow access to the Downlink helper and Google APIs to connect.');
     const accountId = await send({ type: 'connect-google', accountId: gmail?.accountId });
     onAddGoogle(accountId);
@@ -283,6 +282,7 @@ export function Integrations({ accounts, instances, clientId, onChangeClientId, 
         {step === 'sign-in' && (
           <>
             {reconnectAccount && <p>Reconnect {reconnectAccount.label}</p>}
+            <p className="small muted">Sign in to grant read-only access to your Microsoft 365 Inbox, Calendar and Teams chats.</p>
             <label className="field">
               <span className="label">Microsoft Entra application (client) ID</span>
               <input value={clientDraft} onChange={(event) => setClientDraft(event.target.value)} disabled={pending} />

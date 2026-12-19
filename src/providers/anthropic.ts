@@ -9,11 +9,7 @@ interface AnthropicResponse {
   stop_reason?: string;
 }
 
-/**
- * Claude via the Messages API. Structured output is obtained by forcing a single
- * tool call whose `input_schema` is the brief schema: the model must answer with
- * an object of that shape instead of free text.
- */
+/** Claude via Messages API. Custom Anthropic-compatible gateways can still use the tool format. */
 export const anthropicProvider: LLMProvider = {
   id: 'anthropic',
   name: 'Anthropic (Claude API)',
@@ -21,8 +17,16 @@ export const anthropicProvider: LLMProvider = {
 
   async generate(req, config, fetchImpl) {
     const base = (config.baseUrl || 'https://api.anthropic.com').replace(/\/+$/, '');
+    const structured = base === 'https://api.anthropic.com';
+    const format = structured
+      ? { output_config: { format: { type: 'json_schema', schema: req.schema } } }
+      : {
+          tools: [{ name: TOOL_NAME, description: 'Return the finished morning brief.', input_schema: req.schema }],
+          tool_choice: { type: 'tool', name: TOOL_NAME },
+        };
     const res = await fetchImpl(`${base}/v1/messages`, {
       method: 'POST',
+      redirect: 'error',
       signal: req.signal,
       headers: {
         'content-type': 'application/json',
@@ -33,18 +37,11 @@ export const anthropicProvider: LLMProvider = {
         'anthropic-dangerous-direct-browser-access': 'true',
       },
       body: JSON.stringify({
-        model: config.model || this.defaultModel,
+        model: config.model || anthropicProvider.defaultModel,
         max_tokens: req.maxTokens,
         system: req.system,
         messages: [{ role: 'user', content: req.prompt }],
-        tools: [
-          {
-            name: TOOL_NAME,
-            description: 'Return the finished morning brief.',
-            input_schema: req.schema,
-          },
-        ],
-        tool_choice: { type: 'tool', name: TOOL_NAME },
+        ...format,
       }),
     });
 
@@ -60,12 +57,14 @@ export const anthropicProvider: LLMProvider = {
     }
 
     const body = (await res.json()) as AnthropicResponse;
-    const call = body.content?.find((c) => c.type === 'tool_use' && c.name === TOOL_NAME);
-    if (!call) throw new Error(`Model did not return a brief (stop_reason: ${body.stop_reason ?? 'unknown'})`);
+    const block = body.content?.find((c) => structured ? c.type === 'text' : c.type === 'tool_use' && c.name === TOOL_NAME);
+    if (!block || (structured && (!block.text || ['max_tokens', 'refusal', 'model_context_window_exceeded'].includes(body.stop_reason ?? '')))) {
+      throw new Error(`Model did not return a brief (stop_reason: ${body.stop_reason ?? 'unknown'})`);
+    }
 
     return {
-      data: call.input,
-      model: body.model ?? config.model,
+      data: structured ? JSON.parse(block.text!) as unknown : block.input,
+      model: body.model ?? (config.model || anthropicProvider.defaultModel),
       usage: {
         inputTokens: body.usage?.input_tokens ?? 0,
         outputTokens: body.usage?.output_tokens ?? 0,

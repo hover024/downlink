@@ -1,7 +1,7 @@
 import { applyPrivacy } from './privacy';
 import { BRIEF_SCHEMA, buildSystemPrompt, buildUserPrompt, parseBriefDocument } from './prompt';
 import type { Settings } from './settings';
-import type { BriefItem, BriefResult, LLMProvider, Source, SourceContext, SourceError } from './types';
+import type { BriefItem, BriefResult, LLMProvider, Source, SourceConfig, SourceContext, SourceError } from './types';
 
 export interface PipelineDeps {
   sources: Record<string, Source<any>>;
@@ -10,6 +10,9 @@ export interface PipelineDeps {
   now?: Date;
   timeZone?: string;
   getAccessToken?: SourceContext['getAccessToken'];
+  allowSource?: (sourceId: string, config: SourceConfig) => Promise<void>;
+  /** Browser-specific consent check immediately before a model request. */
+  allowModel?: () => Promise<void>;
   /** Per-source timeout, so one slow feed can't hold the whole brief. */
   sourceTimeoutMs?: number;
 }
@@ -53,11 +56,14 @@ export async function runPipeline(settings: Settings, deps: PipelineDeps): Promi
       if (!source) return Promise.reject(new Error(`Unknown source "${inst.sourceId}"`));
       const config = { ...source.defaultConfig, ...inst.config };
       return withTimeout(
-        (signal) =>
-          source.collect(config, {
+        async (signal) => {
+          await deps.allowSource?.(inst.sourceId, config);
+          signal.throwIfAborted();
+          return source.collect(config, {
             now, timeZone, locale: settings.language, fetch: deps.fetch, signal,
             accounts: settings.accounts, getAccessToken: deps.getAccessToken,
-          }),
+          });
+        },
         timeout,
         inst.label,
       );
@@ -68,6 +74,8 @@ export async function runPipeline(settings: Settings, deps: PipelineDeps): Promi
   const groups: BriefResult['groups'] = [];
   const errors: SourceError[] = [];
   const llmGroups: { label: string; redacted: boolean; items: BriefItem[] }[] = [];
+  const promptIds = new Map<string, string>();
+  let redactedCount = 0;
 
   settled.forEach((res, i) => {
     const inst = instances[i]!;
@@ -89,7 +97,15 @@ export async function runPipeline(settings: Settings, deps: PipelineDeps): Promi
     groups.push({ instanceId: inst.instanceId, label: inst.label, privacy: inst.privacy, itemIds: own.map((x) => x.id) });
 
     const forLlm = applyPrivacy(own, inst.privacy);
-    if (forLlm) llmGroups.push({ label: inst.label, redacted: inst.privacy === 'redacted', items: forLlm });
+    if (!forLlm) return;
+    const redacted = inst.privacy === 'redacted';
+    const promptItems = forLlm.map((item) => {
+      // Local IDs always contain a colon. These aliases cannot collide with them.
+      const id = redacted ? `redacted-${++redactedCount}` : item.id;
+      promptIds.set(id, item.id);
+      return { ...item, id };
+    });
+    llmGroups.push({ label: redacted ? 'Redacted source' : inst.label, redacted, items: promptItems });
   });
 
   const result: BriefResult = { generatedAt: now.toISOString(), document: null, items, groups, errors };
@@ -106,6 +122,7 @@ export async function runPipeline(settings: Settings, deps: PipelineDeps): Promi
   if (llmGroups.length === 0) return result;
 
   try {
+    await deps.allowModel?.();
     const out = await provider.generate(
       {
         system: buildSystemPrompt(settings.language),
@@ -117,6 +134,11 @@ export async function runPipeline(settings: Settings, deps: PipelineDeps): Promi
       deps.fetch,
     );
     result.document = parseBriefDocument(out.data);
+    for (const section of result.document.sections) {
+      for (const bullet of section.bullets) {
+        if (bullet.itemIds) bullet.itemIds = bullet.itemIds.flatMap((id) => promptIds.get(id) ?? []);
+      }
+    }
     result.model = out.model;
     if (out.usage) result.usage = out.usage;
   } catch (e) {

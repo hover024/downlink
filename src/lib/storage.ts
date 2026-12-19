@@ -27,10 +27,6 @@ export async function loadBrief(): Promise<BriefResult | null> {
   return (got[BRIEF_KEY] as BriefResult | undefined) ?? null;
 }
 
-export async function saveBrief(brief: BriefResult): Promise<void> {
-  await browser.storage.local.set({ [BRIEF_KEY]: brief });
-}
-
 export async function loadStatus(): Promise<RunStatus> {
   const got = await browser.storage.local.get(STATUS_KEY);
   return (got[STATUS_KEY] as RunStatus | undefined) ?? { running: false };

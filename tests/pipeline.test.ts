@@ -66,9 +66,12 @@ describe('runPipeline', () => {
     expect(res.document).not.toBeNull();
   });
 
-  it('redacts titles and urls for redacted sources and never sends local ones', async () => {
-    const provider = fakeProvider(goodAnswer);
-    await runPipeline(
+  it('redacts labels, IDs, titles and URLs while retaining local references for redacted items', async () => {
+    const provider = fakeProvider({
+      headline: 'Calendar',
+      sections: [{ title: 'Calendar', bullets: [{ text: 'At 09:30', itemIds: ['redacted-1', 'p:b', 'unknown'] }] }],
+    });
+    const res = await runPipeline(
       settingsWith({
         sources: [
           { instanceId: 'w', sourceId: 'cal', label: 'Work', enabled: true, privacy: 'redacted', config: {} },
@@ -80,9 +83,13 @@ describe('runPipeline', () => {
     const prompt: string = provider.generate.mock.calls[0]![0].prompt;
     expect(prompt).not.toContain('Sprint review');
     expect(prompt).not.toContain('https://x/a');
+    expect(prompt).not.toContain('w:a');
+    expect(prompt).not.toContain('Work');
     expect(prompt).toContain('[event 1]');
     expect(prompt).toContain('start=2026-12-15T09:30:00.000Z');
     expect(prompt).not.toContain('## Private');
+    expect(res.document?.sections[0]?.bullets[0]?.itemIds).toEqual(['w:a']);
+    expect(res.groups[0]?.label).toBe('Work');
   });
 
   it('skips the model when no API key is set and still returns raw items', async () => {

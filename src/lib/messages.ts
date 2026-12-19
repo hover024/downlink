@@ -4,7 +4,7 @@ import type { Settings } from '../core/settings';
 /** Messages the UI sends to the background script. */
 export type Message =
   | { type: 'refresh' }
-  | { type: 'save-settings'; settings: Omit<Settings, 'accounts'> }
+  | { type: 'save-settings'; settings: Omit<Settings, 'accounts' | 'oauth'> }
   | { type: 'connect-microsoft'; clientId: string; accountId?: string }
   | { type: 'connect-google'; accountId?: string }
   | { type: 'disconnect-account'; accountId: string };

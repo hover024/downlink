@@ -1,4 +1,5 @@
 import ICAL from 'ical.js';
+import { webHostPermission } from '../core/host-permissions';
 import type { BriefItem, Source } from '../core/types';
 
 export interface IcsConfig {
@@ -104,17 +105,12 @@ export const icsSource: Source<IcsConfig> = {
     },
     { key: 'days', label: 'Days to include', type: 'number', min: 1, max: 7, step: 1 },
   ],
-  requiredOrigins: (c) => {
-    try {
-      return c.url ? [`${new URL(c.url.replace(/^webcal:/, 'https:')).origin}/*`] : [];
-    } catch {
-      return [];
-    }
-  },
+  requiredOrigins: (c) => c.url ? [webHostPermission(c.url.replace(/^webcal:/, 'https:'))] : [],
 
   async collect(config, ctx) {
     if (!config.url) throw new Error('ICS URL is not set');
     const url = config.url.replace(/^webcal:/, 'https:');
+    webHostPermission(url);
     const res = await ctx.fetch(url, { signal: ctx.signal });
     if (!res.ok) throw new Error(`Calendar feed ${res.status}`);
     const text = await res.text();

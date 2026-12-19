@@ -1,5 +1,6 @@
 import { browser } from 'wxt/browser';
 import { normalizeSettings, type Settings } from '../../core/settings';
+import type { BriefResult } from '../../core/types';
 import { connectGmail, disconnectGmail, GmailHelperError, gmailAccessToken } from './google-local';
 import { authorizeMicrosoft, MicrosoftAuthError, refreshMicrosoft, type MicrosoftTokens } from './microsoft';
 
@@ -22,10 +23,28 @@ async function loadAccountState() {
 // Account and preference mutations have one writer, the background script.
 // Network calls run outside this queue so sign-in and refresh don't lock Settings.
 let writeQueue: Promise<unknown> = Promise.resolve();
+let briefRevision = 0;
 function writeAccountState<T>(update: () => Promise<T>): Promise<T> {
   const next = writeQueue.then(update);
   writeQueue = next.catch(() => undefined);
   return next;
+}
+
+export function getBriefRevision(): number {
+  return briefRevision;
+}
+
+export async function saveBriefForRevision(brief: BriefResult, revision: number): Promise<void> {
+  await writeAccountState(async () => {
+    if (revision === briefRevision) await browser.storage.local.set({ brief });
+  });
+}
+
+async function updateSettings(data: { settings: Settings; tokens?: TokenStore; oauthReconnect?: string[] }, clearBrief: boolean) {
+  // Store the new settings and eviction together. Generation commits through the same queue.
+  const update: typeof data & { brief?: null } = clearBrief ? { ...data, brief: null } : data;
+  await browser.storage.local.set(update);
+  if (clearBrief) briefRevision++;
 }
 
 function bindTokens(tokens: MicrosoftTokens, clientId: string): StoredTokens {
@@ -41,12 +60,12 @@ function invalidateOldClient(tokens: TokenStore, reconnect: Set<string>, clientI
   }
 }
 
-export async function savePreferences(preferences: Omit<Settings, 'accounts'>): Promise<void> {
+export async function savePreferences(preferences: Omit<Settings, 'accounts' | 'oauth'>): Promise<void> {
   await writeAccountState(async () => {
-    const { settings, tokens, reconnect } = await loadAccountState();
-    const next = normalizeSettings({ ...preferences, accounts: settings.accounts });
-    invalidateOldClient(tokens, reconnect, next.oauth.microsoftClientId);
-    await browser.storage.local.set({ settings: next, tokens, oauthReconnect: [...reconnect] });
+    const { settings } = await loadAccountState();
+    const next = normalizeSettings({ ...preferences, accounts: settings.accounts, oauth: settings.oauth });
+    const briefInputs = ({ sources, provider, language, persona, modelConsent }: Settings) => [sources, provider, language, persona, modelConsent];
+    await updateSettings({ settings: next }, JSON.stringify(briefInputs(next)) !== JSON.stringify(briefInputs(settings)));
   });
 }
 
@@ -67,7 +86,7 @@ export async function connectMicrosoft(clientId: string, accountId?: string): Pr
     invalidateOldClient(tokens, reconnect, clientId);
     tokens[account.accountId] = bindTokens(newTokens, clientId);
     reconnect.delete(account.accountId);
-    await browser.storage.local.set({ settings, tokens, oauthReconnect: [...reconnect] });
+    await updateSettings({ settings, tokens, oauthReconnect: [...reconnect] }, true);
   });
   return account.accountId;
 }
@@ -85,7 +104,7 @@ export function connectGoogle(accountId?: string): Promise<string> {
       const { settings, reconnect } = await loadAccountState();
       settings.accounts = [...settings.accounts.filter((entry) => entry.provider !== 'google'), account];
       reconnect.delete(account.accountId);
-      await browser.storage.local.set({ settings, oauthReconnect: [...reconnect] });
+      await updateSettings({ settings, oauthReconnect: [...reconnect] }, true);
     });
     return account.accountId;
   })().finally(() => { googleConnection = undefined; });
@@ -102,7 +121,7 @@ export async function disconnectAccount(accountId: string): Promise<void> {
     settings.accounts = settings.accounts.filter((account) => account.accountId !== accountId);
     delete tokens[accountId];
     reconnect.delete(accountId);
-    await browser.storage.local.set({ settings, tokens, oauthReconnect: [...reconnect] });
+    await updateSettings({ settings, tokens, oauthReconnect: [...reconnect] }, true);
   });
 }
 

@@ -1,0 +1,22 @@
+import { describe, expect, it } from 'vitest';
+import { lastScheduledAt, nextBriefAt } from '../src/core/settings';
+import { webHostPermission } from '../src/core/host-permissions';
+
+describe('local brief schedule in Warsaw', () => {
+  it('keeps 07:30 across spring and autumn clock changes', () => {
+    expect(nextBriefAt('07:30', new Date('2026-03-28T07:30:00+01:00')).toISOString()).toBe('2026-03-29T05:30:00.000Z');
+    expect(nextBriefAt('07:30', new Date('2026-10-24T07:30:00+02:00')).toISOString()).toBe('2026-10-25T06:30:00.000Z');
+  });
+
+  it('normalizes a nonexistent hour on that day only', () => {
+    const now = new Date('2026-03-29T03:45:00+02:00');
+    expect(lastScheduledAt('02:30', now).toISOString()).toBe('2026-03-29T01:30:00.000Z');
+    expect(nextBriefAt('02:30', now).toISOString()).toBe('2026-03-30T00:30:00.000Z');
+  });
+});
+
+it('allows a port in the URL while requesting the common browser host pattern', () => {
+  expect(webHostPermission('http://localhost:11434/v1')).toBe('http://localhost/*');
+  expect(webHostPermission('https://models.example:8443/v1')).toBe('https://models.example/*');
+  expect(() => webHostPermission('http://models.example/v1')).toThrow('Use HTTPS');
+});

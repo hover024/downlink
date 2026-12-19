@@ -1,14 +1,16 @@
 import { FitnessSettings } from './FitnessSettings';
 import { useEffect, useId, useState } from 'react';
-import { browser } from 'wxt/browser';
+import { modelData, sourceData } from '../../core/data-permissions';
+import { modelHostPermission } from '../../core/host-permissions';
 import { normalizeSettings, type Settings } from '../../core/settings';
 import type { Account, PrivacyMode, SettingField, SourceConfig, SourceInstance } from '../../core/types';
 import { send } from '../../lib/messages';
+import { detectDataPermissions, requestDataPermissions } from '../../lib/data-consent';
 import { loadSettings, onKeyChange } from '../../lib/storage';
 import { providers } from '../../providers';
 import { sources } from '../../sources';
 import { Integrations } from './Integrations';
-import { addMicrosoftSources, createSource } from './integration-sources';
+import { addAccountSources, createSource } from './integration-sources';
 
 const LANGUAGES = [
   { value: 'en', label: 'English' },
@@ -153,12 +155,14 @@ export function Options() {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [saved, setSaved] = useState<'idle' | 'saved' | 'error'>('idle');
   const [message, setMessage] = useState('');
+  const [dataPermissions, setDataPermissions] = useState(false);
 
   useEffect(() => {
+    void detectDataPermissions().then(setDataPermissions);
     void loadSettings().then(setSettings);
     return onKeyChange<Settings>('settings', (value) => {
       const next = normalizeSettings(value);
-      setSettings((draft) => draft ? { ...draft, accounts: next.accounts } : next);
+      setSettings((draft) => draft ? { ...draft, accounts: next.accounts, oauth: next.oauth } : next);
     });
   }, []);
 
@@ -178,27 +182,22 @@ export function Options() {
 
   const onSave = async (thenRefresh: boolean) => {
     // Ask for any extra hosts first, while we're still inside the click gesture.
-    const origins = settings.sources
-      .filter((s) => s.enabled)
-      .flatMap((s) => sources[s.sourceId]?.requiredOrigins?.({ ...sources[s.sourceId]!.defaultConfig, ...s.config }) ?? []);
-    if (settings.provider.baseUrl) {
-      try {
-        origins.push(`${new URL(settings.provider.baseUrl).origin}/*`);
-      } catch {
-        /* invalid URL, ignore */
-      }
-    }
     try {
-      if (origins.length) {
-        const ok = await browser.permissions.request({ origins: [...new Set(origins)] });
-        if (!ok) setMessage('Some sources need access to their sites; they will fail until you allow it.');
-      }
-      const { accounts: _accounts, ...preferences } = settings;
-      const oauth = { ...preferences.oauth, microsoftClientId: preferences.oauth.microsoftClientId?.trim().toLowerCase() };
-      await send({ type: 'save-settings', settings: { ...preferences, oauth } });
+      const active = settings.sources.filter((s) => s.enabled);
+      const origins = active
+        .flatMap((s) => sources[s.sourceId]?.requiredOrigins?.({ ...sources[s.sourceId]!.defaultConfig, ...s.config }) ?? []);
+      if (settings.modelConsent && active.some((s) => s.privacy !== 'local')) origins.push(modelHostPermission(settings.provider));
+      const data = [
+        ...active.flatMap((s) => sourceData(s.sourceId)),
+        ...(settings.modelConsent && active.some((s) => s.privacy !== 'local') ? modelData(settings) : []),
+      ];
+      setMessage('');
+      const granted = await requestDataPermissions({ origins: [...new Set(origins)] }, data, dataPermissions);
+      if (!granted) setMessage('Some services need additional permissions. Save again to grant them.');
+      const { accounts: _accounts, oauth: _oauth, ...preferences } = settings;
+      await send({ type: 'save-settings', settings: preferences });
       if (thenRefresh) await send({ type: 'refresh' });
       setSaved('saved');
-      if (!origins.length) setMessage('');
     } catch (e) {
       setSaved('error');
       setMessage(e instanceof Error ? e.message : String(e));
@@ -241,6 +240,10 @@ export function Options() {
 
       <section>
         <h2>Model</h2>
+        <label className="consent">
+          <input type="checkbox" checked={settings.modelConsent} onChange={(e) => update({ modelConsent: e.target.checked })} />
+          <span>Allow the selected model to receive my profile text, time zone and source data under each source’s privacy setting.</span>
+        </label>
         <div className="grid">
           <label className="field">
             <span className="label">Provider</span>
@@ -283,25 +286,16 @@ export function Options() {
       </section>
 
       <Integrations
+        dataPermissions={dataPermissions}
         accounts={settings.accounts}
         instances={settings.sources}
         clientId={settings.oauth.microsoftClientId ?? ''}
-        onChangeClientId={(microsoftClientId) => {
-          setSettings((draft) => draft && { ...draft, oauth: { ...draft.oauth, microsoftClientId } });
-          setSaved('idle');
-        }}
         onAddSource={(source) => update({ sources: [...settings.sources, createSource(source)] })}
         onAddMicrosoft={(accountId, selected) => {
-          update({ sources: addMicrosoftSources(settings.sources, accountId, selected) });
+          update({ sources: addAccountSources(settings.sources, 'microsoft', accountId, selected) });
         }}
         onAddGoogle={(accountId) => {
-          setSettings((draft) => {
-            if (!draft) return draft;
-            const additions = ['gmail', 'google-calendar']
-              .filter((id) => !draft.sources.some((source) => source.sourceId === id && source.config.account === accountId))
-              .map((id) => createSource(sources[id]!, { account: accountId }));
-            return { ...draft, sources: [...draft.sources, ...additions] };
-          });
+          setSettings((draft) => draft && { ...draft, sources: addAccountSources(draft.sources, 'google', accountId) });
           setSaved('idle');
         }}
       />
@@ -320,7 +314,7 @@ export function Options() {
         ))}
       </section>
 
-      <FitnessSettings />
+      <FitnessSettings dataPermissions={dataPermissions} />
 
       <div className="savebar">
         <button className="primary" onClick={() => void onSave(false)}>

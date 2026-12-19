@@ -1,13 +1,9 @@
-import type { Source, SourceConfig, SourceInstance } from '../../core/types';
+import type { Account, Source, SourceConfig, SourceInstance } from '../../core/types';
 import { sources } from '../../sources';
 
-export const microsoftServices = [
-  { id: 'teams-chats', label: 'Teams chats' },
-  { id: 'm365-mail', label: 'Outlook Inbox' },
-  { id: 'm365-calendar', label: 'Outlook Calendar' },
-] as const;
-
-export type MicrosoftSourceId = typeof microsoftServices[number]['id'];
+const accountServices = Object.values(sources).flatMap((source) =>
+  source.settings.flatMap((field) => field.type === 'account' ? [{ source, field }] : []),
+);
 
 export const standaloneSources = Object.values(sources).filter(
   (source) => !source.settings.some((field) => field.type === 'account'),
@@ -24,16 +20,18 @@ export function createSource(source: Source, config: SourceConfig = {}): SourceI
   };
 }
 
-export function getMicrosoftSources(instances: readonly SourceInstance[], accountId: string) {
-  return microsoftServices.map((service) => ({
-    ...service,
-    added: instances.some((instance) => instance.sourceId === service.id && instance.config.account === accountId),
+export function getAccountServices(instances: readonly SourceInstance[], provider: Account['provider'], accountId: string) {
+  return accountServices.filter(({ field }) => field.provider === provider).map(({ source, field }) => ({
+    id: source.id,
+    label: source.name,
+    config: { [field.key]: accountId },
+    added: instances.some((instance) => instance.sourceId === source.id && instance.config[field.key] === accountId),
   }));
 }
 
-export function addMicrosoftSources(instances: SourceInstance[], accountId: string, selected: readonly MicrosoftSourceId[]) {
-  const additions = getMicrosoftSources(instances, accountId)
-    .filter(({ id, added }) => !added && selected.includes(id))
-    .map(({ id }) => createSource(sources[id]!, { account: accountId }));
+export function addAccountSources(instances: SourceInstance[], provider: Account['provider'], accountId: string, selected?: readonly string[]) {
+  const additions = getAccountServices(instances, provider, accountId)
+    .filter(({ id, added }) => !added && (!selected || selected.includes(id)))
+    .map(({ id, config }) => createSource(sources[id]!, config));
   return [...instances, ...additions];
 }

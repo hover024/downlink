@@ -98,3 +98,10 @@ button.link:hover { color: var(--danger); }
 .error { color: var(--danger); }
 .fitness-source-title { font-size: 15px; margin: 0 0 8px; }
 .fitness-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 8px; }
+.consent {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.consent input { flex: 0 0 auto; width: auto; margin: 3px 0 0; }

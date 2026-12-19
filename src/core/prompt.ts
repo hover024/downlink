@@ -12,7 +12,7 @@ export const BRIEF_SCHEMA = {
     },
     sections: {
       type: 'array',
-      maxItems: 8,
+      description: 'At most eight sections.',
       items: {
         type: 'object',
         additionalProperties: false,
@@ -21,7 +21,7 @@ export const BRIEF_SCHEMA = {
           title: { type: 'string' },
           bullets: {
             type: 'array',
-            maxItems: 8,
+            description: 'At most eight bullets.',
             items: {
               type: 'object',
               additionalProperties: false,
@@ -100,7 +100,7 @@ export function buildUserPrompt(input: PromptInput): string {
     if (g.items.length === 0) lines.push('(no items)');
     for (const item of g.items) lines.push(formatItem(item));
   }
-  lines.push('', 'Write the brief by calling the tool.');
+  lines.push('', 'Write the finished brief in the specified format.');
   return lines.join('\n');
 }
 
@@ -118,6 +118,7 @@ export function parseBriefDocument(data: unknown): BriefDocument {
         title: String(s.title ?? ''),
         bullets: (Array.isArray(s.bullets) ? s.bullets : [])
           .filter((b): b is Record<string, unknown> => !!b && typeof b === 'object' && typeof b.text === 'string')
+          .slice(0, 8)
           .map((b): BriefBullet => {
             const bullet: BriefBullet = {
               text: b.text as string,
@@ -127,6 +128,7 @@ export function parseBriefDocument(data: unknown): BriefDocument {
             return bullet;
           }),
       }))
-      .filter((s) => s.bullets.length > 0),
+      .filter((s) => s.bullets.length > 0)
+      .slice(0, 8),
   };
 }

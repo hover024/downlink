@@ -1,40 +1,62 @@
 import { browser } from 'wxt/browser';
 import { defineBackground } from 'wxt/utils/define-background';
+import { accountData, modelData, sourceData } from '../core/data-permissions';
+import { modelHostPermission } from '../core/host-permissions';
 import { runPipeline } from '../core/pipeline';
 import { isBriefStale, nextBriefAt } from '../core/settings';
 import { handleGarminMessage, refreshGarmin } from '../fitness/garmin';
 import type { Message } from '../lib/messages';
-import { connectGoogle, connectMicrosoft, disconnectAccount, getAccessToken, savePreferences } from '../lib/oauth/accounts';
+import { requireDataPermissions, requireSiteAccess } from '../lib/data-consent';
+import {
+  connectGoogle, connectMicrosoft, disconnectAccount, getAccessToken, getBriefRevision, saveBriefForRevision, savePreferences,
+} from '../lib/oauth/accounts';
 import { readOnlyFetch } from '../lib/read-only-fetch';
-import { loadBrief, loadSettings, loadStatus, saveBrief, saveStatus } from '../lib/storage';
+import { loadBrief, loadSettings, saveStatus } from '../lib/storage';
 import { providers } from '../providers';
 import { sources } from '../sources';
 
 const ALARM = 'daily-brief';
-/** A run that "started" longer ago than this is considered dead (e.g. worker killed). */
-const STUCK_AFTER_MS = 3 * 60_000;
+let generation: { revision: number; result: Promise<void> } | undefined;
 
 async function schedule() {
   const settings = await loadSettings();
   const when = nextBriefAt(settings.briefTime, new Date()).getTime();
-  await browser.alarms.clear(ALARM);
-  await browser.alarms.create(ALARM, { when, periodInMinutes: 24 * 60 });
+  await browser.alarms.create(ALARM, { when });
 }
 
-async function generate() {
-  const status = await loadStatus();
-  if (status.running && status.startedAt && Date.now() - Date.parse(status.startedAt) < STUCK_AFTER_MS) return;
+function generate(): Promise<void> {
+  const revision = getBriefRevision();
+  if (generation) {
+    const { result, revision: runningRevision } = generation;
+    return runningRevision === revision ? result : result.then(generate, generate);
+  }
+  const result = runGeneration(revision).finally(() => { generation = undefined; });
+  generation = { revision, result };
+  return result;
+}
 
+async function runGeneration(revision: number) {
+  const settings = await loadSettings();
+  if (!settings.sources.some((source) => source.enabled)) return;
   await saveStatus({ running: true, startedAt: new Date().toISOString() });
   try {
-    const settings = await loadSettings();
     const brief = await runPipeline(settings, {
       sources,
       providers,
       fetch: readOnlyFetch((input, init) => fetch(input, init)),
-      getAccessToken,
+      allowSource: async (sourceId, config) => {
+        await requireDataPermissions(sourceData(sourceId));
+        await requireSiteAccess(sources[sourceId]?.requiredOrigins?.(config) ?? []);
+      },
+      getAccessToken: (...args) => requireDataPermissions(accountData).then(() => getAccessToken(...args)),
+      allowModel: async () => {
+        if (!settings.modelConsent) throw new Error('Enable model sharing in Settings to generate an AI brief.');
+        await requireDataPermissions(modelData(settings));
+        await requireSiteAccess([modelHostPermission(settings.provider)]);
+        if (revision !== getBriefRevision()) throw new Error('Settings changed before the model request.');
+      },
     });
-    await saveBrief(brief);
+    await saveBriefForRevision(brief, revision);
   } finally {
     await saveStatus({ running: false });
   }
@@ -49,6 +71,9 @@ async function catchUp() {
 }
 
 export default defineBackground(() => {
+  const toolbar = import.meta.env.MANIFEST_VERSION === 3 ? browser.action : browser.browserAction;
+  toolbar.onClicked.addListener(() => browser.tabs.create({ url: browser.runtime.getURL('/newtab.html') }));
+
   browser.runtime.onInstalled.addListener(async ({ reason }) => {
     await schedule();
     if (reason === 'install') await browser.runtime.openOptionsPage();
@@ -60,7 +85,7 @@ export default defineBackground(() => {
   });
 
   browser.alarms.onAlarm.addListener(async (alarm) => {
-    if (alarm.name === ALARM) await Promise.all([generate(), refreshGarmin()]);
+    if (alarm.name === ALARM) await Promise.all([schedule(), catchUp(), refreshGarmin()]);
   });
   browser.runtime.onMessage.addListener(handleGarminMessage);
 
@@ -70,8 +95,12 @@ export default defineBackground(() => {
     switch (message?.type) {
       case 'refresh': job = generate(); break;
       case 'save-settings': job = savePreferences(message.settings).then(schedule); break;
-      case 'connect-microsoft': job = connectMicrosoft(message.clientId, message.accountId); break;
-      case 'connect-google': job = connectGoogle(message.accountId); break;
+      case 'connect-microsoft':
+        job = requireDataPermissions(accountData).then(() => connectMicrosoft(message.clientId, message.accountId));
+        break;
+      case 'connect-google':
+        job = requireDataPermissions(accountData).then(() => connectGoogle(message.accountId));
+        break;
       case 'disconnect-account': job = disconnectAccount(message.accountId); break;
       default: return false;
     }
@@ -82,5 +111,9 @@ export default defineBackground(() => {
     return true;
   });
 
-  void catchUp();
+  // The worker can be unloaded while a run is in progress.
+  void Promise.all([
+    browser.alarms.get(ALARM).then((alarm) => alarm ? undefined : schedule()),
+    saveStatus({ running: false }).then(catchUp),
+  ]).catch(console.error);
 });

@@ -11,6 +11,7 @@ export interface Settings {
   /** Free text the model gets as extra guidance: role, priorities, tone. */
   persona: string;
   provider: ProviderSettings;
+  modelConsent: boolean;
   sources: SourceInstance[];
   accounts: Account[];
   oauth: { microsoftClientId?: string; googleClientId?: string };
@@ -25,6 +26,7 @@ export function defaultSettings(): Settings {
     language: 'en',
     persona: '',
     provider: { id: 'anthropic', apiKey: '', model: DEFAULT_MODEL },
+    modelConsent: false,
     sources: [],
     accounts: [],
     oauth: {},
@@ -42,6 +44,7 @@ export function normalizeSettings(raw: unknown): Settings {
     language: s.language ?? base.language,
     persona: s.persona ?? base.persona,
     provider: { ...base.provider, ...(s.provider ?? {}) },
+    modelConsent: s.modelConsent === true,
     sources: Array.isArray(s.sources) ? s.sources : [],
     accounts: Array.isArray(s.accounts) ? s.accounts : [],
     oauth: {
@@ -64,15 +67,22 @@ export function nextBriefAt(briefTime: string, now: Date): Date {
   const { hours, minutes } = parseBriefTime(briefTime);
   const next = new Date(now);
   next.setHours(hours, minutes, 0, 0);
-  if (next.getTime() <= now.getTime()) next.setDate(next.getDate() + 1);
+  if (next.getTime() <= now.getTime()) {
+    next.setDate(next.getDate() + 1);
+    next.setHours(hours, minutes, 0, 0);
+  }
   return next;
 }
 
 /** Most recent scheduled time at or before `now`. */
 export function lastScheduledAt(briefTime: string, now: Date): Date {
-  const next = nextBriefAt(briefTime, now);
-  const last = new Date(next);
-  last.setDate(last.getDate() - 1);
+  const { hours, minutes } = parseBriefTime(briefTime);
+  const last = new Date(now);
+  last.setHours(hours, minutes, 0, 0);
+  if (last.getTime() > now.getTime()) {
+    last.setDate(last.getDate() - 1);
+    last.setHours(hours, minutes, 0, 0);
+  }
   return last;
 }
 

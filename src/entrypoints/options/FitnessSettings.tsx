@@ -1,12 +1,13 @@
 import { useState } from 'react';
-import { browser } from 'wxt/browser';
+import { garminData } from '../../core/data-permissions';
 import { GARMIN_PERMISSION } from '../../fitness/garmin-api';
 import { sendGarmin } from '../../fitness/messages';
 import { clearStravaCard, GARMIN_CARD, saveStravaCard, STRAVA_CARD } from '../../fitness/storage';
 import { createStravaDemo, readStravaFile } from '../../fitness/strava';
 import { useFitnessCard } from '../../fitness/use-card';
+import { requestDataPermissions } from '../../lib/data-consent';
 
-export function FitnessSettings() {
+export function FitnessSettings({ dataPermissions }: { dataPermissions: boolean }) {
   const garmin = useFitnessCard(GARMIN_CARD);
   const strava = useFitnessCard(STRAVA_CARD);
   const [apiKey, setApiKey] = useState('');
@@ -28,7 +29,7 @@ export function FitnessSettings() {
   };
 
   const connect = () => run(async () => {
-    const granted = await browser.permissions.request({ origins: [GARMIN_PERMISSION] });
+    const granted = await requestDataPermissions({ origins: [GARMIN_PERMISSION] }, garminData, dataPermissions);
     if (!granted) throw new Error('Allow access to Garmin Connect to read your fitness data.');
     await sendGarmin({ type: 'garmin-connect', apiKey, device });
     setApiKey('');

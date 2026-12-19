@@ -3,15 +3,15 @@ import { parseBriefDocument } from '../src/core/prompt';
 import { anthropicProvider } from '../src/providers/anthropic';
 import { extractJson } from '../src/providers/openai-compatible';
 
-const req = { system: 'sys', prompt: 'hi', schema: { type: 'object' }, maxTokens: 100 };
-const config = { id: 'anthropic', apiKey: 'sk-test', model: 'claude-sonnet-5-5' };
+const req = { system: 'sys', prompt: 'hi', schema: { type: 'object', additionalProperties: false }, maxTokens: 100 };
+const config = { id: 'anthropic', apiKey: 'fixture-key', model: 'claude-sonnet-5-5' };
 
 describe('anthropic provider', () => {
-  it('forces the brief tool and returns its input', async () => {
+  it('requests native structured output for Claude Sonnet 5.5', async () => {
     const fetchMock = vi.fn(async () =>
       Response.json({
         model: 'claude-sonnet-5-5',
-        content: [{ type: 'tool_use', name: 'write_brief', input: { headline: 'ok', sections: [] } }],
+        content: [{ type: 'text', text: JSON.stringify({ headline: 'ok', sections: [] }) }],
         usage: { input_tokens: 1200, output_tokens: 300 },
       }),
     );
@@ -22,8 +22,9 @@ describe('anthropic provider', () => {
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe('https://api.anthropic.com/v1/messages');
     const body = JSON.parse(init.body as string);
-    expect(body.tool_choice).toEqual({ type: 'tool', name: 'write_brief' });
-    expect((init.headers as Record<string, string>)['x-api-key']).toBe('sk-test');
+    expect(body.output_config).toEqual({ format: { type: 'json_schema', schema: req.schema } });
+    expect(body.tool_choice).toBeUndefined();
+    expect((init.headers as Record<string, string>)['x-api-key']).toBe('fixture-key');
   });
 
   it('surfaces API errors with their message', async () => {
