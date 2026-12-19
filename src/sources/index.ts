@@ -5,6 +5,7 @@ import type { SourceIntegration } from './integration';
 import { m365CalendarSource } from './m365-calendar';
 import { m365MailSource } from './m365-mail';
 import { remindersSource } from './reminders';
+import { rssSource } from './rss';
 import { teamsChatsSource } from './teams-chats';
 import { weatherSource } from './weather';
 
@@ -17,6 +18,7 @@ export const sources: Record<string, SourceIntegration<any>> = Object.assign(Obj
   [icsSource.id]: icsSource,
   [weatherSource.id]: weatherSource,
   [remindersSource.id]: remindersSource,
+  [rssSource.id]: rssSource,
   [m365CalendarSource.id]: m365CalendarSource,
   [m365MailSource.id]: m365MailSource,
   [teamsChatsSource.id]: teamsChatsSource,
