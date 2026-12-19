@@ -1,10 +1,11 @@
 {
   "name": "downlink",
-  "version": "0.1.0",
-  "description": "AI morning brief for your new tab: calendar, mail, news and markets, summarized by an LLM. Local-first, bring your own key.",
+  "version": "0.2.0",
+  "description": "A new-tab brief from your calendar, inbox, weather and reminders, with an offline demo.",
   "private": true,
   "type": "module",
   "license": "MIT",
+  "engines": { "node": "^22.13.0 || ^24.0.0 || >=26.0.0" },
   "author": "Mikhail Tamashuk",
   "repository": {
     "type": "git",

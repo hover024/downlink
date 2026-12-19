@@ -1,14 +1,23 @@
 # Downlink
 
-**An AI morning brief for your new tab.** Downlink collects your calendar, weather, reminders and other sources each morning, sends them to an LLM of your choice in one call, and shows a short, prioritized summary every time you open a new tab.
+**An AI morning brief for your new tab.** Downlink collects your calendar, inbox, weather and reminders, and shows a prioritized brief every time you open a new tab. You choose which sources the model can see.
 
-- **Local-first.** Settings, data and the brief stay in your browser. There is no Downlink server.
-- **Bring your own key.** Claude by default; any OpenAI-compatible endpoint (OpenAI, OpenRouter, a local Ollama) works too.
+- **Local-first.** Downlink stores your settings and latest brief in the browser. Integrations and the optional model call go directly to the chosen services.
+- **Bring your own key.** Use Claude, an OpenAI-compatible service, or a local Ollama endpoint.
 - **Privacy per source.** Send a source as is, send only its times with titles redacted, or keep it fully local.
 - **Pluggable.** A source is one file implementing one interface.
 - **Cross-browser.** Firefox, Zen, Chrome, Edge, Brave: one codebase via [WXT](https://wxt.dev).
 
-> Status: early. Microsoft 365 uses a Microsoft Entra app you register yourself. Gmail and Google Calendar use a local macOS helper and your own Google Cloud OAuth client. Bedrock and more sources are on the [roadmap](#roadmap).
+## Try it without keys
+
+1. Install Node 22.13+ in the Node 22 line, or Node 24 LTS. Clone the repo and run `npm ci`.
+2. **Chrome:** run `npm run build`. Open `chrome://extensions`, turn on **Developer mode**, and **Load unpacked** from `.output/chrome-mv3`.
+3. **Zen or Firefox:** run `npm run build:firefox`. Open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on**, and select `.output/firefox-mv2/manifest.json`.
+4. Open a new tab and click **Try demo**. The sample is bundled, starts without credentials, and leaves your settings untouched.
+
+On Zen, set `zen.urlbar.replace-newtab` to `false` in `about:config` if the New Tab command opens the search bar. You can also click the Downlink toolbar icon in either browser. [Zen's new-tab guide](https://docs.zen-browser.app/user-manual/urlbar#enable-legacy-new-tab-mechanism)
+
+![Downlink showing a sample calendar, inbox, weather and reminders](docs/demo.png)
 
 ## How it works
 
@@ -29,8 +38,8 @@ flowchart LR
 1. A background script runs at the time you choose, and catches up if the machine was asleep.
 2. Every enabled source returns normalized `BriefItem`s. A failing or slow source is reported, not fatal.
 3. Items are filtered by each source's privacy mode. `redacted` keeps only kind and times, so the model can say "3 meetings, first at 9:30" without seeing titles.
-4. One LLM call returns a **structured** document (headline, sections, prioritized bullets with links back to source items). With Claude this is enforced by forcing a tool call whose input schema is the brief schema; the answer is validated again before rendering.
-5. The new tab renders the brief. Without an API key, it still shows the raw items.
+4. When you allow model sharing, one LLM call returns a **structured** document (headline, sections and prioritized bullets). Downlink uses Claude's JSON Schema output and validates the result before rendering.
+5. The new tab renders the brief and links back to source items. It can show raw items with model sharing turned off.
 
 ## Sources
 
@@ -60,25 +69,19 @@ The new tab can also show fitness data under **Settings → Fitness**. These car
 
 To try the fitness UI without connecting an account, click **Try example data** in the Strava section and open a new tab. The card labels these workouts as examples.
 
-## Install (development)
-
-Requires Node 22+.
+## Run in development
 
 ```bash
-npm install
-npm run dev:firefox   # or: npm run dev  (Chrome)
+npm ci
+npm run dev            # Chrome
+npm run dev:firefox    # Firefox or configured Zen
 ```
 
-WXT opens a browser with the extension loaded. To load a build manually:
-
-- **Firefox / Zen:** `npm run build:firefox`, then `about:debugging` → This Firefox → Load Temporary Add-on → `.output/firefox-mv2/manifest.json`.
-- **Chrome / Edge:** `npm run build`, then `chrome://extensions` → Developer mode → Load unpacked → `.output/chrome-mv3`.
-
-Open the settings page, add an API key and a source or two, then press **Save and generate now**.
+WXT opens a browser with the extension loaded. See the [contributor guide](CONTRIBUTING.md#develop-in-zen) for a persistent Zen development profile. For a live brief, add sources in **Settings → + Integration**. To use an AI model, choose a provider, enable model sharing and supply a key if the endpoint requires one. Then choose **Save and generate now**.
 
 ## Cost
 
-One brief is a few thousand input tokens and a few hundred output tokens. With Claude Sonnet that is a few cents a day at most; with Claude Haiku, a fraction of a cent. The footer of the new tab shows the token count of the last run.
+Model cost depends on your provider, model and the size of your source data. The brief footer shows token usage when the provider reports it.
 
 ## Project layout
 
@@ -111,11 +114,11 @@ See [CONTRIBUTING.md](CONTRIBUTING.md#adding-a-source). In short: implement `Sou
 - [ ] Market quotes and exchange rates
 - [ ] GitHub notifications and PRs awaiting review
 - [ ] Sidebar panel (Firefox `sidebar_action`, Chrome side panel)
-- [ ] Signed releases on addons.mozilla.org and the Chrome Web Store
+- [ ] Signed store releases. See the [release checklist](docs/release.md).
 
 ## Privacy
 
-Downlink has no backend and no analytics. Network requests go only to the sources you enable and to the model provider you configure, directly from your browser. Your API key is stored in `browser.storage.local` on your machine. Choose `redacted` or `local` for any source you don't want a model to read.
+Downlink has no backend or analytics. The [privacy policy](docs/privacy.md) describes the data each integration uses, what reaches the model and how to clear saved data.
 
 ### Read-only by design
 

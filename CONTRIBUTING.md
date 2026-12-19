@@ -1,11 +1,32 @@
 # Contributing
 
+Use Node 22.13+ in the Node 22 line or Node 24 LTS. The bundled demo is available through **Try demo** on the new tab.
+
 ```bash
-npm install
+npm ci
 npm test          # vitest
 npm run typecheck
 npm run dev       # Chrome; npm run dev:firefox for Firefox/Zen
 ```
+
+## Develop in Zen
+
+Create a dedicated directory for the profile, for example `mkdir -p "$HOME/.local/share/downlink-zen"`. Add this to your ignored `web-ext.config.ts` at the repository root. Adjust the binary path if Zen is installed elsewhere.
+
+```ts
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { defineWebExtConfig } from 'wxt';
+
+export default defineWebExtConfig({
+  binaries: { firefox: '/Applications/Zen.app/Contents/MacOS/zen' },
+  firefoxProfile: join(homedir(), '.local/share/downlink-zen'),
+  keepProfileChanges: true,
+  firefoxPref: { 'zen.urlbar.replace-newtab': false },
+});
+```
+
+Run `npm run dev:firefox` to keep accounts and settings in that profile between sessions.
 
 ## Adding a source
 
@@ -37,7 +58,14 @@ export const hackerNewsSource: Source<Config> = {
 };
 ```
 
-Then register it in `src/sources/index.ts`.
+Then register it in `src/sources/index.ts`. Sources without an account field are listed directly under **+ Integration**.
+
+For Microsoft or Google, declare an account field such as
+`{ key: 'account', label: 'Account', type: 'account', provider: 'microsoft' }`.
+The picker lists it under the provider and associates the selected account. Use
+`ctx.getAccessToken` with that account ID, build on the provider's existing read-only
+API helper and test the collector with a fixture. For a new provider, add the sign-in
+and data-permission flow along with its first source.
 
 Guidelines:
 
