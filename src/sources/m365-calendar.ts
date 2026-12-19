@@ -1,5 +1,6 @@
 import { asInstant, localDateKey } from '../core/dates';
-import type { BriefItem, Source } from '../core/types';
+import type { BriefItem } from '../core/types';
+import type { SourceIntegration } from './integration';
 import { boundedInt, graphPath, httpsLink, microsoftGraph } from './microsoft-graph';
 
 interface CalendarConfig {
@@ -60,7 +61,8 @@ export function mapCalendarEvents(events: CalendarEvent[], timeZone: string): Br
   });
 }
 
-export const m365CalendarSource: Source<CalendarConfig> = {
+export const m365CalendarSource: SourceIntegration<CalendarConfig> = {
+  dataPermissions: { collect: [], modelWhenFull: ['personalCommunications'] },
   id: 'm365-calendar',
   name: 'Microsoft 365 Calendar',
   description: 'Meetings and events from a connected Microsoft 365 account.',

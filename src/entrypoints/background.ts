@@ -1,6 +1,6 @@
 import { browser } from 'wxt/browser';
 import { defineBackground } from 'wxt/utils/define-background';
-import { accountData, modelData, sourceData } from '../core/data-permissions';
+import { accountData } from '../core/data-permissions';
 import { modelHostPermission } from '../core/host-permissions';
 import { runPipeline } from '../core/pipeline';
 import { isBriefStale, nextBriefAt } from '../core/settings';
@@ -10,10 +10,13 @@ import { requireDataPermissions, requireSiteAccess } from '../lib/data-consent';
 import {
   connectGoogle, connectMicrosoft, disconnectAccount, getAccessToken, getBriefRevision, saveBriefForRevision, savePreferences,
 } from '../lib/oauth/accounts';
+import { getGithubAccessToken, handleGithubMessage } from '../lib/oauth/github-account';
+import { GITHUB_ACCOUNT_ID } from '../lib/oauth/github-config';
 import { readOnlyFetch } from '../lib/read-only-fetch';
 import { loadBrief, loadSettings, saveStatus } from '../lib/storage';
 import { providers } from '../providers';
 import { sources } from '../sources';
+import { modelData, sourcePermissions } from '../sources/permissions';
 
 const ALARM = 'daily-brief';
 let generation: { revision: number; result: Promise<void> } | undefined;
@@ -45,13 +48,16 @@ async function runGeneration(revision: number) {
       providers,
       fetch: readOnlyFetch((input, init) => fetch(input, init)),
       allowSource: async (sourceId, config) => {
-        await requireDataPermissions(sourceData(sourceId));
-        await requireSiteAccess(sources[sourceId]?.requiredOrigins?.(config) ?? []);
+        const { data, origins } = sourcePermissions(sources[sourceId]!, config);
+        await requireDataPermissions(data);
+        await requireSiteAccess(origins);
       },
-      getAccessToken: (...args) => requireDataPermissions(accountData).then(() => getAccessToken(...args)),
+      getAccessToken: (id, rejectedToken) => id === GITHUB_ACCOUNT_ID
+        ? getGithubAccessToken(rejectedToken)
+        : requireDataPermissions(accountData).then(() => getAccessToken(id, rejectedToken)),
       allowModel: async () => {
         if (!settings.modelConsent) throw new Error('Enable model sharing in Settings to generate an AI brief.');
-        await requireDataPermissions(modelData(settings));
+        await requireDataPermissions(modelData(settings, sources));
         await requireSiteAccess([modelHostPermission(settings.provider)]);
         if (revision !== getBriefRevision()) throw new Error('Settings changed before the model request.');
       },
@@ -88,6 +94,7 @@ export default defineBackground(() => {
     if (alarm.name === ALARM) await Promise.all([schedule(), catchUp(), refreshGarmin()]);
   });
   browser.runtime.onMessage.addListener(handleGarminMessage);
+  browser.runtime.onMessage.addListener(handleGithubMessage);
 
   // sendResponse + `return true` works the same in Chrome and Firefox.
   browser.runtime.onMessage.addListener((message: Message, _sender, sendResponse) => {

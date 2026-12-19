@@ -1,5 +1,6 @@
 import { localDateKey } from '../core/dates';
-import type { BriefItem, Source } from '../core/types';
+import type { BriefItem } from '../core/types';
+import type { SourceIntegration } from './integration';
 
 type Preset = 'general' | 'cycling' | 'astronomy';
 
@@ -102,7 +103,8 @@ export function summarizeWeather(data: OpenMeteoResponse, config: WeatherConfig,
   return items;
 }
 
-export const weatherSource: Source<WeatherConfig> = {
+export const weatherSource: SourceIntegration<WeatherConfig> = {
+  dataPermissions: { collect: ['locationInfo'], modelWhenFull: [] },
   id: 'weather',
   name: 'Weather (Open-Meteo)',
   description: 'Today’s forecast for one place, with optional cycling or astronomy focus. Free, no key needed.',

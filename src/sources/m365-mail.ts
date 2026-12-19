@@ -1,4 +1,5 @@
-import type { BriefItem, Source } from '../core/types';
+import type { BriefItem } from '../core/types';
+import type { SourceIntegration } from './integration';
 import { boundedInt, graphPath, httpsLink, microsoftGraph } from './microsoft-graph';
 
 interface MailConfig {
@@ -35,7 +36,8 @@ export function mapUnreadMail(messages: GraphMail[], unreadCount: number): Brief
   });
 }
 
-export const m365MailSource: Source<MailConfig> = {
+export const m365MailSource: SourceIntegration<MailConfig> = {
+  dataPermissions: { collect: [], modelWhenFull: ['personalCommunications'] },
   id: 'm365-mail',
   name: 'Microsoft 365 Mail',
   description: 'Recent unread Inbox messages and the total unread count.',

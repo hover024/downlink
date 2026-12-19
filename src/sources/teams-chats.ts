@@ -1,5 +1,6 @@
 import { Parser } from 'htmlparser2';
-import type { BriefItem, Source } from '../core/types';
+import type { BriefItem } from '../core/types';
+import type { SourceIntegration } from './integration';
 import { boundedInt, graphPath, httpsLink, microsoftGraph } from './microsoft-graph';
 
 interface TeamsConfig {
@@ -74,7 +75,8 @@ export function mapUnreadChatMessages(chat: Chat, messages: ChatMessage[], myId:
   });
 }
 
-export const teamsChatsSource: Source<TeamsConfig> = {
+export const teamsChatsSource: SourceIntegration<TeamsConfig> = {
+  dataPermissions: { collect: [], modelWhenFull: ['personalCommunications'] },
   id: 'teams-chats',
   name: 'Microsoft Teams chats',
   description: 'Unread messages in recent one-to-one and group chats.',

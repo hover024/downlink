@@ -1,6 +1,5 @@
 import { FitnessSettings } from './FitnessSettings';
 import { useEffect, useId, useState } from 'react';
-import { modelData, sourceData } from '../../core/data-permissions';
 import { modelHostPermission } from '../../core/host-permissions';
 import { normalizeSettings, type Settings } from '../../core/settings';
 import type { Account, PrivacyMode, SettingField, SourceConfig, SourceInstance } from '../../core/types';
@@ -9,6 +8,7 @@ import { detectDataPermissions, requestDataPermissions } from '../../lib/data-co
 import { loadSettings, onKeyChange } from '../../lib/storage';
 import { providers } from '../../providers';
 import { sources } from '../../sources';
+import { modelData, sourcePermissions } from '../../sources/permissions';
 import { Integrations } from './Integrations';
 import { addAccountSources, createSource } from './integration-sources';
 
@@ -184,12 +184,16 @@ export function Options() {
     // Ask for any extra hosts first, while we're still inside the click gesture.
     try {
       const active = settings.sources.filter((s) => s.enabled);
-      const origins = active
-        .flatMap((s) => sources[s.sourceId]?.requiredOrigins?.({ ...sources[s.sourceId]!.defaultConfig, ...s.config }) ?? []);
-      if (settings.modelConsent && active.some((s) => s.privacy !== 'local')) origins.push(modelHostPermission(settings.provider));
+      const needsModel = settings.modelConsent && active.some((s) => s.privacy !== 'local');
+      const requirements = active.flatMap((instance) => {
+        const source = sources[instance.sourceId];
+        return source ? [sourcePermissions(source, instance.config)] : [];
+      });
+      const origins = requirements.flatMap(({ origins }) => origins);
+      if (needsModel) origins.push(modelHostPermission(settings.provider));
       const data = [
-        ...active.flatMap((s) => sourceData(s.sourceId)),
-        ...(settings.modelConsent && active.some((s) => s.privacy !== 'local') ? modelData(settings) : []),
+        ...requirements.flatMap(({ data }) => data),
+        ...(needsModel ? modelData(settings, sources) : []),
       ];
       setMessage('');
       const granted = await requestDataPermissions({ origins: [...new Set(origins)] }, data, dataPermissions);

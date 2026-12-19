@@ -1,5 +1,6 @@
 import { asInstant, localDayRange } from '../core/dates';
-import type { BriefItem, Source } from '../core/types';
+import type { BriefItem } from '../core/types';
+import type { SourceIntegration } from './integration';
 import { GOOGLE_CALENDAR_ORIGIN } from '../lib/oauth/google-config';
 import { googleGet } from './google-api';
 
@@ -49,7 +50,8 @@ function eventItem(event: GoogleEvent, timeZone: string): BriefItem[] {
   }];
 }
 
-export const googleCalendarSource: Source<CalendarConfig> = {
+export const googleCalendarSource: SourceIntegration<CalendarConfig> = {
+  dataPermissions: { collect: [], modelWhenFull: ['personalCommunications'] },
   id: 'google-calendar',
   name: 'Google Calendar',
   description: "Today's events from your primary Google Calendar.",

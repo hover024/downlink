@@ -4,7 +4,7 @@ Downlink displays a daily brief in your browser. The bundled demo uses fictional
 
 ## Data stored on your device
 
-The extension stores its settings, latest brief and collected items, model key, Microsoft account details and tokens, Garmin credentials and fitness cards in the browser's extension storage. The optional macOS Google helper stores its Desktop OAuth credentials and Google refresh token in your login Keychain. It supplies short-lived access tokens to the extension over native messaging.
+The extension stores its settings, latest brief and collected items, model key, Microsoft account details, Microsoft and GitHub tokens, Garmin credentials and fitness cards in the browser's extension storage. GitHub sign-in device codes are held in browser session storage while a sign-in is pending. The optional macOS Google helper stores its Desktop OAuth credentials and Google refresh token in your login Keychain. It supplies short-lived access tokens to the extension over native messaging.
 
 ## Data sent to services you choose
 
@@ -14,6 +14,8 @@ The extension stores its settings, latest brief and collected items, model key, 
 | Weather | Open-Meteo receives the configured latitude and longitude and the local time zone for the forecast. |
 | Microsoft 365 | Microsoft handles sign-in and token exchange. Downlink uses delegated read-only access for account identity, Calendar, Inbox and Teams chats. |
 | Google on macOS | The local helper handles read-only Google sign-in. Downlink uses Google APIs to read today's Inbox metadata and snippets and the primary calendar. |
+| GitHub Notifications | GitHub handles device sign-in, token exchange and refresh. Downlink only reads unread notifications for review requests and mentions. This source is excluded from the model by default. |
+| RSS / Atom | Downlink requests the public feed URL you configure and reads recent headlines and summaries. The requests omit cookies and other browser credentials. |
 | Garmin Connect | Garmin receives your Personal API credential and authorized requests for workout, sleep and Body Battery data. The resulting fitness card is stored locally. |
 | Reminders and Strava export | Reminders stay on the device unless you allow them to be sent to a model. Imported Strava summaries stay on the device. Fitness cards are excluded from model requests. |
 | AI model | If you enable model sharing, your browser sends its request to the chosen API (Anthropic, an OpenAI-compatible endpoint or your local model). It contains your configured model, key if required, profile text, language, local time zone and the enabled source fields allowed below. The chosen provider's own terms and privacy policy apply. |

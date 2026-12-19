@@ -1,5 +1,6 @@
 import { localDayRange } from '../core/dates';
-import type { BriefItem, Source } from '../core/types';
+import type { BriefItem } from '../core/types';
+import type { SourceIntegration } from './integration';
 import { GMAIL_ORIGIN } from '../lib/oauth/google-config';
 import { googleGet } from './google-api';
 
@@ -35,7 +36,8 @@ function item(mail: GmailMetadata): BriefItem {
   };
 }
 
-export const gmailSource: Source<GmailConfig> = {
+export const gmailSource: SourceIntegration<GmailConfig> = {
+  dataPermissions: { collect: [], modelWhenFull: ['personalCommunications'] },
   id: 'gmail',
   name: 'Gmail Inbox',
   description: 'Messages received in your inbox today, read as metadata and previews.',
