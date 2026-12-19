@@ -184,7 +184,8 @@ export function Options() {
     // Ask for any extra hosts first, while we're still inside the click gesture.
     try {
       const active = settings.sources.filter((s) => s.enabled);
-      const needsModel = settings.modelConsent && active.some((s) => s.privacy !== 'local');
+      const needsModel = settings.modelConsent && (provider.keyOptional || Boolean(settings.provider.apiKey))
+        && active.some((s) => s.privacy !== 'local');
       const requirements = active.flatMap((instance) => {
         const source = sources[instance.sourceId];
         return source ? [sourcePermissions(source, instance.config)] : [];
@@ -211,7 +212,36 @@ export function Options() {
   return (
     <main className="options">
       <h1>Downlink</h1>
-      <p className="muted">Everything here is stored only in this browser. Your API key goes straight to the model provider.</p>
+      <p className="muted">Add an integration to see its items in your brief. AI summaries are optional.</p>
+
+      <Integrations
+        dataPermissions={dataPermissions}
+        accounts={settings.accounts}
+        instances={settings.sources}
+        clientId={settings.oauth.microsoftClientId ?? ''}
+        onAddSource={(source) => update({ sources: [...settings.sources, createSource(source)] })}
+        onAddMicrosoft={(accountId, selected) => {
+          update({ sources: addAccountSources(settings.sources, 'microsoft', accountId, selected) });
+        }}
+        onAddGoogle={(accountId) => {
+          setSettings((draft) => draft && { ...draft, sources: addAccountSources(draft.sources, 'google', accountId) });
+          setSaved('idle');
+        }}
+      />
+
+      <section>
+        <h2>Sources</h2>
+        {settings.sources.length === 0 && <p className="muted">Use + Integration to choose a source.</p>}
+        {settings.sources.map((inst, i) => (
+          <SourceCard
+            key={inst.instanceId}
+            inst={inst}
+            accounts={settings.accounts}
+            onChange={(next) => updateSource(i, next)}
+            onRemove={() => update({ sources: settings.sources.filter((_, j) => j !== i) })}
+          />
+        ))}
+      </section>
 
       <section>
         <h2>Brief</h2>
@@ -243,7 +273,7 @@ export function Options() {
       </section>
 
       <section>
-        <h2>Model</h2>
+        <h2>AI summaries (optional)</h2>
         <label className="consent">
           <input type="checkbox" checked={settings.modelConsent} onChange={(e) => update({ modelConsent: e.target.checked })} />
           <span>Allow the selected model to receive my profile text, time zone and source data under each source’s privacy setting.</span>
@@ -287,35 +317,6 @@ export function Options() {
             />
           </label>
         </div>
-      </section>
-
-      <Integrations
-        dataPermissions={dataPermissions}
-        accounts={settings.accounts}
-        instances={settings.sources}
-        clientId={settings.oauth.microsoftClientId ?? ''}
-        onAddSource={(source) => update({ sources: [...settings.sources, createSource(source)] })}
-        onAddMicrosoft={(accountId, selected) => {
-          update({ sources: addAccountSources(settings.sources, 'microsoft', accountId, selected) });
-        }}
-        onAddGoogle={(accountId) => {
-          setSettings((draft) => draft && { ...draft, sources: addAccountSources(draft.sources, 'google', accountId) });
-          setSaved('idle');
-        }}
-      />
-
-      <section>
-        <h2>Sources</h2>
-        {settings.sources.length === 0 && <p className="muted">Use + Integration to choose a source.</p>}
-        {settings.sources.map((inst, i) => (
-          <SourceCard
-            key={inst.instanceId}
-            inst={inst}
-            accounts={settings.accounts}
-            onChange={(next) => updateSource(i, next)}
-            onRemove={() => update({ sources: settings.sources.filter((_, j) => j !== i) })}
-          />
-        ))}
       </section>
 
       <FitnessSettings dataPermissions={dataPermissions} />

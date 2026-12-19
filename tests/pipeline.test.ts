@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { runPipeline } from '../src/core/pipeline';
 import { defaultSettings, type Settings } from '../src/core/settings';
-import type { LLMProvider, Source } from '../src/core/types';
+import type { LLMProvider, Source, SourceInstance } from '../src/core/types';
 
 const now = new Date('2026-12-15T06:30:00Z');
 
@@ -19,9 +19,10 @@ const calendar: Source = {
 };
 
 const broken: Source = { ...calendar, id: 'broken', collect: async () => Promise.reject(new Error('boom')) };
+const calendarInstance: SourceInstance = { instanceId: 'w', sourceId: 'cal', label: 'Work', enabled: true, privacy: 'full', config: {} };
 
 function settingsWith(overrides: Partial<Settings>): Settings {
-  return { ...defaultSettings(), provider: { id: 'fake', apiKey: 'k', model: 'm' }, ...overrides };
+  return { ...defaultSettings(), modelConsent: true, provider: { id: 'fake', apiKey: 'k', model: 'm' }, ...overrides };
 }
 
 function fakeProvider(answer: unknown): LLMProvider & { generate: ReturnType<typeof vi.fn> } {
@@ -105,6 +106,46 @@ describe('runPipeline', () => {
     expect(res.document).toBeNull();
     expect(res.items).toHaveLength(2);
     expect(res.llmError).toMatch(/API key/);
+  });
+
+  it('shows raw items without a model error when sharing is off', async () => {
+    const provider = fakeProvider(goodAnswer);
+    const allowModel = vi.fn();
+    const res = await runPipeline(settingsWith({ modelConsent: false, sources: [calendarInstance] }), {
+      sources: { cal: calendar }, providers: { fake: provider }, fetch, now, allowModel,
+    });
+    expect(allowModel).not.toHaveBeenCalled();
+    expect(provider.generate).not.toHaveBeenCalled();
+    expect(res.items).toHaveLength(2);
+    expect(res.llmError).toBeUndefined();
+  });
+
+  it('keeps successful empty and local groups without requesting a model', async () => {
+    const empty: Source = { ...calendar, id: 'empty', collect: async () => [] };
+    const provider = fakeProvider(goodAnswer);
+    const res = await runPipeline(settingsWith({
+      sources: [{ ...calendarInstance, privacy: 'local' }, { ...calendarInstance, instanceId: 'e', sourceId: 'empty' }],
+    }), { sources: { cal: calendar, empty }, providers: { fake: provider }, fetch, now });
+    expect(provider.generate).not.toHaveBeenCalled();
+    expect(res.groups.map((group) => group.itemIds)).toEqual([['w:a', 'w:b'], []]);
+    expect(res.errors).toEqual([]);
+    expect(res.llmError).toBeUndefined();
+  });
+
+  it('aborts a timed-out model and keeps the collected items', async () => {
+    const provider: LLMProvider = {
+      ...fakeProvider(goodAnswer),
+      generate: vi.fn<LLMProvider['generate']>(({ signal }) => new Promise<never>((_resolve, reject) => {
+        signal?.addEventListener('abort', () => reject(signal.reason), { once: true });
+      })),
+    };
+    const res = await runPipeline(settingsWith({ sources: [calendarInstance] }), {
+      sources: { cal: calendar }, providers: { fake: provider }, fetch, now, modelTimeoutMs: 20,
+    });
+    expect(vi.mocked(provider.generate).mock.calls[0]?.[0].signal?.aborted).toBe(true);
+    expect(res.document).toBeNull();
+    expect(res.items).toHaveLength(2);
+    expect(res.llmError).toMatch(/AI model timed out/);
   });
 
   it('reports a malformed model answer instead of crashing', async () => {

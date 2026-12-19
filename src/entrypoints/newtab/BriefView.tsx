@@ -55,8 +55,8 @@ export function BriefView({ brief, demo, configured, running, reconnectAccounts,
   const doc = brief?.document ?? null;
   const byId = new Map((brief?.items ?? []).map((i) => [i.id, i]));
 
-  // Groups shown raw: local-only sources always, everything when there's no AI summary.
-  const rawGroups = (brief?.groups ?? []).filter((g) => g.itemIds.length > 0 && (!doc || g.privacy === 'local'));
+  // Keep the outcome visible for successful sources that found nothing.
+  const rawGroups = (brief?.groups ?? []).filter((g) => !doc || g.privacy === 'local' || g.itemIds.length === 0);
 
   return (
     <main className="page">
@@ -140,12 +140,14 @@ export function BriefView({ brief, demo, configured, running, reconnectAccounts,
                 {g.label}
                 {g.privacy === 'local' && <span className="tag">local only</span>}
               </h2>
-              <ul>
-                {g.itemIds.map((id) => {
-                  const item = byId.get(id);
-                  return item ? <RawItem key={id} item={item} /> : null;
-                })}
-              </ul>
+              {g.itemIds.length === 0 ? <p className="source-empty small muted">No matching items.</p> : (
+                <ul>
+                  {g.itemIds.map((id) => {
+                    const item = byId.get(id);
+                    return item ? <RawItem key={id} item={item} /> : null;
+                  })}
+                </ul>
+              )}
             </section>
           ))}
         </div>

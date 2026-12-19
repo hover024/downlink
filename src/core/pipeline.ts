@@ -15,9 +15,13 @@ export interface PipelineDeps {
   allowModel?: () => Promise<void>;
   /** Per-source timeout, so one slow feed can't hold the whole brief. */
   sourceTimeoutMs?: number;
+  /** Max time to wait for the model before showing the collected items. */
+  modelTimeoutMs?: number;
 }
 
 const DEFAULT_SOURCE_TIMEOUT = 15_000;
+// Surface the local brief before Chrome's worker gives up on a stalled fetch.
+const DEFAULT_MODEL_TIMEOUT = 25_000;
 
 function withTimeout<T>(run: (signal: AbortSignal) => Promise<T>, ms: number, label: string): Promise<T> {
   const ctrl = new AbortController();
@@ -97,7 +101,7 @@ export async function runPipeline(settings: Settings, deps: PipelineDeps): Promi
     groups.push({ instanceId: inst.instanceId, label: inst.label, privacy: inst.privacy, itemIds: own.map((x) => x.id) });
 
     const forLlm = applyPrivacy(own, inst.privacy);
-    if (!forLlm) return;
+    if (!forLlm?.length) return;
     const redacted = inst.privacy === 'redacted';
     const promptItems = forLlm.map((item) => {
       // Local IDs always contain a colon. These aliases cannot collide with them.
@@ -109,6 +113,7 @@ export async function runPipeline(settings: Settings, deps: PipelineDeps): Promi
   });
 
   const result: BriefResult = { generatedAt: now.toISOString(), document: null, items, groups, errors };
+  if (!settings.modelConsent || llmGroups.length === 0) return result;
 
   const provider = deps.providers[settings.provider.id];
   if (!provider) {
@@ -119,19 +124,18 @@ export async function runPipeline(settings: Settings, deps: PipelineDeps): Promi
     result.llmError = 'No API key configured: showing raw items.';
     return result;
   }
-  if (llmGroups.length === 0) return result;
-
   try {
     await deps.allowModel?.();
-    const out = await provider.generate(
-      {
+    const out = await withTimeout(
+      async (signal) => provider.generate({
         system: buildSystemPrompt(settings.language),
         prompt: buildUserPrompt({ now, timeZone, language: settings.language, persona: settings.persona, groups: llmGroups }),
         schema: BRIEF_SCHEMA as unknown as Record<string, unknown>,
         maxTokens: 2000,
-      },
-      settings.provider,
-      deps.fetch,
+        signal,
+      }, settings.provider, deps.fetch),
+      deps.modelTimeoutMs ?? DEFAULT_MODEL_TIMEOUT,
+      'AI model',
     );
     result.document = parseBriefDocument(out.data);
     for (const section of result.document.sections) {

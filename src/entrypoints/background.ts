@@ -56,7 +56,6 @@ async function runGeneration(revision: number) {
         ? getGithubAccessToken(rejectedToken)
         : requireDataPermissions(accountData).then(() => getAccessToken(id, rejectedToken)),
       allowModel: async () => {
-        if (!settings.modelConsent) throw new Error('Enable model sharing in Settings to generate an AI brief.');
         await requireDataPermissions(modelData(settings, sources));
         await requireSiteAccess([modelHostPermission(settings.provider)]);
         if (revision !== getBriefRevision()) throw new Error('Settings changed before the model request.');
