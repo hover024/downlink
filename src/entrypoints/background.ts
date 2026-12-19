@@ -1,6 +1,6 @@
 import { browser } from 'wxt/browser';
 import { defineBackground } from 'wxt/utils/define-background';
-import { accountData, modelData, sourceData } from '../core/data-permissions';
+import { accountData } from '../core/data-permissions';
 import { modelHostPermission } from '../core/host-permissions';
 import { runPipeline } from '../core/pipeline';
 import { isBriefStale, nextBriefAt } from '../core/settings';
@@ -14,6 +14,7 @@ import { readOnlyFetch } from '../lib/read-only-fetch';
 import { loadBrief, loadSettings, saveStatus } from '../lib/storage';
 import { providers } from '../providers';
 import { sources } from '../sources';
+import { modelData, sourcePermissions } from '../sources/permissions';
 
 const ALARM = 'daily-brief';
 let generation: { revision: number; result: Promise<void> } | undefined;
@@ -45,13 +46,14 @@ async function runGeneration(revision: number) {
       providers,
       fetch: readOnlyFetch((input, init) => fetch(input, init)),
       allowSource: async (sourceId, config) => {
-        await requireDataPermissions(sourceData(sourceId));
-        await requireSiteAccess(sources[sourceId]?.requiredOrigins?.(config) ?? []);
+        const { data, origins } = sourcePermissions(sources[sourceId]!, config);
+        await requireDataPermissions(data);
+        await requireSiteAccess(origins);
       },
       getAccessToken: (...args) => requireDataPermissions(accountData).then(() => getAccessToken(...args)),
       allowModel: async () => {
         if (!settings.modelConsent) throw new Error('Enable model sharing in Settings to generate an AI brief.');
-        await requireDataPermissions(modelData(settings));
+        await requireDataPermissions(modelData(settings, sources));
         await requireSiteAccess([modelHostPermission(settings.provider)]);
         if (revision !== getBriefRevision()) throw new Error('Settings changed before the model request.');
       },

@@ -103,7 +103,7 @@ tests/           vitest, no browser needed
 
 ## Adding a source
 
-See [CONTRIBUTING.md](CONTRIBUTING.md#adding-a-source). In short: implement `Source` in `src/sources/<name>.ts`, declare its settings fields (the options page renders them), add one line to `src/sources/index.ts`, write a test.
+Implement `SourceIntegration` in `src/sources/<name>.ts`. Declare its settings and permissions in that module, register it in `src/sources/index.ts` and add a fixture test. See [CONTRIBUTING.md](CONTRIBUTING.md#adding-a-source).
 
 ## Roadmap
 

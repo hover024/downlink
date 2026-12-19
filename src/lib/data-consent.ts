@@ -21,7 +21,7 @@ export function requestDataPermissions(permissions: Permissions, data: DataType[
   return browser.permissions.request(permissions);
 }
 
-export async function requireDataPermissions(types: DataType[]): Promise<void> {
+export async function requireDataPermissions(types: readonly DataType[]): Promise<void> {
   if (!types.length) return;
   const data = await grantedData();
   if (data && types.some((type) => !data.includes(type))) {

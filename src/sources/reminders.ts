@@ -1,5 +1,6 @@
 import { daysUntil, localDayOfMonth } from '../core/dates';
-import type { BriefItem, Source } from '../core/types';
+import type { BriefItem } from '../core/types';
+import type { SourceIntegration } from './integration';
 
 export interface RemindersConfig {
   [key: string]: string | number | undefined;
@@ -75,7 +76,8 @@ export function evaluateRules(rules: Rule[], now: Date, timeZone: string, horizo
   return items;
 }
 
-export const remindersSource: Source<RemindersConfig> = {
+export const remindersSource: SourceIntegration<RemindersConfig> = {
+  dataPermissions: { collect: [], modelWhenFull: [] },
   id: 'reminders',
   name: 'Reminders & countdowns',
   description: 'Your own dated countdowns and monthly reminders. Stays entirely local unless you include it.',

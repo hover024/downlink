@@ -1,0 +1,12 @@
+import type { DataType } from '../core/data-permissions';
+import type { Source, SourceConfig } from '../core/types';
+
+/** Everything the brief and integration picker need from a source module. */
+export interface SourceIntegration<C extends SourceConfig = SourceConfig> extends Source<C> {
+  dataPermissions: {
+    /** Data sent to the source service itself. Account sign-in grants its own permissions. */
+    collect: readonly DataType[];
+    /** Extra categories sent to the model when this source uses full sharing. */
+    modelWhenFull: readonly DataType[];
+  };
+}
