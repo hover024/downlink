@@ -21,7 +21,8 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: store-packages
-          path: .output/*.zip
+          path: .output/downlink-*.zip
+          include-hidden-files: true
           if-no-files-found: error
 
   gmail-helper:
