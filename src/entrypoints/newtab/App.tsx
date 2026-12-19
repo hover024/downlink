@@ -5,9 +5,11 @@ import type { BriefResult } from '../../core/types';
 import { send } from '../../lib/messages';
 import { loadBrief, loadReconnectAccounts, loadSettings, loadStatus, onKeyChange, type RunStatus } from '../../lib/storage';
 import { BriefView } from './BriefView';
+import { sampleBrief } from './demo';
 
 export function App() {
   const [brief, setBrief] = useState<BriefResult | null>(null);
+  const [demo, setDemo] = useState<BriefResult | null>(null);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [status, setStatus] = useState<RunStatus>({ running: false });
   const [loaded, setLoaded] = useState(false);
@@ -37,11 +39,13 @@ export function App() {
 
   return (
     <BriefView
-      brief={brief}
+      brief={demo ?? (configured ? brief : null)}
+      demo={!!demo}
       configured={configured}
       running={status.running}
       reconnectAccounts={settings?.accounts.filter((account) => reconnect.includes(account.accountId)) ?? []}
       refreshError={refreshError}
+      onToggleDemo={() => setDemo((current) => current ? null : sampleBrief())}
       onRefresh={() => {
         setRefreshError(undefined);
         void send({ type: 'refresh' }).catch(() => setRefreshError('Downlink could not refresh the brief. Try again.'));

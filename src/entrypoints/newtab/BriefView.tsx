@@ -6,10 +6,12 @@ import type { Account, BriefItem, BriefResult } from '../../core/types';
 
 interface Props {
   brief: BriefResult | null;
+  demo: boolean;
   configured: boolean;
   running: boolean;
   reconnectAccounts: Account[];
   refreshError?: string;
+  onToggleDemo: () => void;
   onRefresh: () => void;
   onOpenSettings: () => void;
 }
@@ -45,10 +47,11 @@ function RawItem({ item }: { item: BriefItem }) {
   );
 }
 
-export function BriefView({ brief, configured, running, reconnectAccounts, refreshError, onRefresh, onOpenSettings }: Props) {
+export function BriefView({ brief, demo, configured, running, reconnectAccounts, refreshError, onToggleDemo, onRefresh, onOpenSettings }: Props) {
   const now = useClock();
   const garmin = useFitnessCard(GARMIN_CARD);
   const strava = useFitnessCard(STRAVA_CARD);
+  const empty = !configured && !garmin && !strava;
   const doc = brief?.document ?? null;
   const byId = new Map((brief?.items ?? []).map((i) => [i.id, i]));
 
@@ -62,29 +65,35 @@ export function BriefView({ brief, configured, running, reconnectAccounts, refre
           <div className="date">{now.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })}</div>
           <div className="clock">{now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</div>
         </div>
-        <nav className="actions">
-          <button onClick={onRefresh} disabled={running || !configured} title="Collect data and write a new brief">
-            {running ? 'Updating…' : 'Refresh'}
-          </button>
+        <nav className="actions" aria-label="Brief actions">
+          {(demo || !empty) && <button onClick={onToggleDemo}>{demo ? 'Exit demo' : 'Try demo'}</button>}
+          {!demo && (
+            <button onClick={onRefresh} disabled={running || !configured} title="Collect data and write a new brief">
+              {running ? 'Updating…' : 'Refresh'}
+            </button>
+          )}
           <button onClick={onOpenSettings}>Settings</button>
         </nav>
       </header>
 
-      {reconnectAccounts.length > 0 && (
-        <aside className="problems small" aria-label="Microsoft accounts">
+      {demo && <p className="demo-label small">Demo · Sample data</p>}
+
+      {!demo && reconnectAccounts.length > 0 && (
+        <aside className="problems small" aria-label="Account connections">
           {reconnectAccounts.map((account) => <div key={account.accountId}>Reconnect {account.label}.</div>)}
           <button onClick={onOpenSettings}>Manage accounts</button>
         </aside>
       )}
-      {refreshError && <p className="problems small" role="alert">{refreshError}</p>}
+      {!demo && refreshError && <p className="problems small" role="alert">{refreshError}</p>}
 
-      {!configured && (
-        <section className="empty" hidden={!!(garmin || strava)}>
+      {!demo && empty && (
+        <section className="empty">
           <h1>Your morning brief lives here.</h1>
-          <p className="muted">Add a calendar, weather or reminders and an API key, and Downlink writes a short summary every morning.</p>
-          <button className="primary" onClick={onOpenSettings}>
-            Set up Downlink
-          </button>
+          <p className="muted">Open a sample brief or set up your own calendar, inbox, weather and reminders.</p>
+          <div className="actions">
+            <button className="primary" onClick={onToggleDemo}>Try demo</button>
+            <button onClick={onOpenSettings}>Set up Downlink</button>
+          </div>
         </section>
       )}
 
@@ -153,9 +162,9 @@ export function BriefView({ brief, configured, running, reconnectAccounts, refre
         </aside>
       )}
 
-      <FitnessPanel garmin={garmin} strava={strava} />
+      {!demo && <FitnessPanel garmin={garmin} strava={strava} />}
 
-      {brief && (
+      {brief && !demo && (
         <footer className="meta small muted">
           Updated {time(brief.generatedAt)}
           {brief.model && <> · {brief.model}</>}

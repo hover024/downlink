@@ -12,7 +12,8 @@
 }
 .date { color: var(--muted); font-size: 15px; text-transform: capitalize; }
 .clock { font-size: 56px; font-weight: 300; letter-spacing: -0.02em; line-height: 1.1; font-variant-numeric: tabular-nums; }
-.actions { display: flex; gap: 8px; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.demo-label { color: var(--accent); margin: 0 0 12px; }
 
 .headline {
   font-size: 26px;
@@ -25,7 +26,7 @@
 
 .sections {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
   gap: 16px;
   align-items: start;
 }
@@ -107,3 +108,8 @@
 .fitness-meta { margin-top: 12px; }
 .card .fitness-activities { display: grid; gap: 8px; margin-top: 12px; overflow-wrap: anywhere; }
 .fitness-error { color: var(--danger); }
+
+@media (max-width: 600px) {
+  .page { padding: 24px 16px 48px; }
+  .top { flex-wrap: wrap; gap: 16px; }
+}
