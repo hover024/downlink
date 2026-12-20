@@ -17,7 +17,8 @@ import { BRIEF_LAYOUT_KEY, loadBriefLayout, normalizeBriefLayout, saveBriefLayou
 export function App() {
   const [brief, setBrief] = useState<BriefResult | null>(null);
   const [refresh, setRefresh] = useState<BriefRefresh | null>(null);
-  const [demo, setDemo] = useState<BriefResult | null>(null);
+  const [demo, setDemo] = useState<BriefResult | null>(() =>
+    new URLSearchParams(location.search).get('demo') === '1' ? sampleBrief() : null);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [status, setStatus] = useState<RunStatus>({ running: false });
   const [loaded, setLoaded] = useState(false);

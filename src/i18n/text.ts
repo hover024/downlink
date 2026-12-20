@@ -244,6 +244,21 @@ export const russian = {
   'Unread messages in recent one-to-one and group chats.': 'Непрочитанные сообщения в недавних личных и групповых чатах.',
   'Meetings and events from a connected Microsoft 365 account.': 'Встречи и события подключённого аккаунта Microsoft 365.',
   'Outlook: Settings → Calendar → Shared calendars → Publish a calendar → ICS.': 'Outlook → Настройки → Календарь → Общие календари → Опубликовать календарь → ICS.',
+  'Important': 'Важно',
+  'Brief status': 'Состояние сводки',
+  'Enable {name}': 'Включить {name}',
+  'Source name': 'Название источника',
+  'Name of {name}': 'Название источника {name}',
+  'Remove {name}': 'Удалить {name}',
+  'Remove source {name}?': 'Удалить источник «{name}»?',
+  'Disconnect account {name}?': 'Отключить аккаунт «{name}»?',
+  'Model sharing is off for all sources.': 'Отправка модели отключена для всех источников.',
+  'Settings sections': 'Разделы настроек',
+  'Quick start in two minutes': 'Быстрый старт за две минуты',
+  'Try an ICS calendar, weather and reminders. Add an API key or a local Ollama endpoint if you want an AI summary.':
+    'Начните с календаря ICS, погоды и напоминаний. Для сводки от модели добавьте ключ API или адрес локального Ollama.',
+  'Choose sources': 'Выбрать источники',
+  'Unsaved changes': 'Есть несохранённые изменения',
 } as const;
 
 export const english = Object.fromEntries(Object.keys(russian).map((text) => [text, text]));

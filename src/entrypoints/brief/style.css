@@ -117,15 +117,18 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--line);
+  background: var(--muted);
 }
 .bullet.high::before { background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
-.bullet.high { font-weight: 500; }
+.bullet.high { font-weight: 500; border-inline-start: 2px solid var(--accent); margin-inline-start: -2px; }
 .bullet.low { color: var(--muted); }
 
 .raw-item { display: flex; gap: 12px; padding: 4px 0; font-size: 15px; }
 .raw-item > span:last-child { min-width: 0; overflow-wrap: anywhere; }
 .raw-when { flex: 0 0 48px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.page > .weather-stack { max-width: 520px; }
+.brief-warnings { margin: 0 0 16px; }
+.brief-warnings ul { margin: 0; padding-inline-start: 20px; }
 .unread-label { color: var(--accent); font-weight: 500; }
 .source-empty { margin: 0; padding: 4px 0; }
 .review-card { margin-bottom: 16px; }

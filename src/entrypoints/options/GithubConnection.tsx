@@ -103,7 +103,7 @@ export function GithubConnection({ dataPermissions, added, onAdd, onBack }: Prop
               })}>{t("Restore GitHub access")}</button>
             )}
             {status.accessGranted && !added && <button className="primary" disabled={pending} onClick={onAdd}>{t("Add GitHub Notifications")}</button>}
-            <button disabled={pending} onClick={() => void run(() => send({ type: 'github-disconnect' }))}>{t("Disconnect GitHub")}</button>
+            <button disabled={pending} onClick={() => { if (window.confirm(t('Disconnect account {name}?', { name: 'GitHub' }))) void run(() => send({ type: 'github-disconnect' })); }}>{t("Disconnect GitHub")}</button>
           </div>
         </>
       ) : (

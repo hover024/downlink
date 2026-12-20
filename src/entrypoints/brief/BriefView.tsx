@@ -15,6 +15,7 @@ import type { BackgroundResult } from '../../lib/daily-background';
 import { send } from '../../lib/messages';
 import type { GithubReviews } from '../../sources/github-reviews';
 import type { BriefPanels } from './source-panels';
+import { Clock, useBriefDate } from './Clock';
 import { briefClockFormat } from './clock-format';
 import { demoBackground, sampleGarmin } from './demo';
 import { BRIEF_LAYOUTS, normalizeBriefLayout, type BriefLayout } from './layout';
@@ -44,23 +45,13 @@ interface Props {
   onOpenSettings: () => void;
 }
 
-function useClock() {
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => {
-    const t = setInterval(() => setNow(new Date()), 15_000);
-    return () => clearInterval(t);
-  }, []);
-  return now;
-}
-
-
 function RawItem({ item, time, language }: { item: BriefItem; time: (value: string) => string; language: BriefLanguage }) {
   const t = textFor(language);
   const when = item.start && !item.allDay && item.kind === 'event' ? time(item.start) : null;
   const left = typeof item.meta?.daysLeft === 'number' ? t('{days} d', { days: item.meta.daysLeft }) : null;
   return (
     <li className="raw-item">
-      <span className="raw-when">{when ?? left ?? '·'}</span>
+      {(when || left) && <span className="raw-when">{when ?? left}</span>}
       <span>
         {item.url ? (
           <a href={item.url} target="_blank" rel="noreferrer">
@@ -82,8 +73,8 @@ export function BriefView({
 }: Props) {
   const { brief } = panels;
   const t = textFor(language);
-  const now = useClock();
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const now = useBriefDate(zone);
   const clock = useMemo(() => briefClockFormat(displayLocale, zone), [displayLocale, zone]);
   const time = (value: string | number) => {
     const date = new Date(value);
@@ -126,6 +117,17 @@ export function BriefView({
   // Keep the outcome visible for successful sources that found nothing.
   const forecasts = brief && Number.isFinite(Date.parse(brief.generatedAt)) && localDateKey(new Date(brief.generatedAt), zone) === day
     ? brief.items.filter(isDailyForecast) : [];
+  const errors = [...new Map([...(brief?.errors ?? []), ...(refresh?.errors ?? [])]
+    .map((error) => [error.instanceId, error])).values()];
+  const warnings = demo ? [] : [...new Set([
+    ...(dailyBackground && background.error ? [t(background.error)] : []),
+    ...reconnectAccounts.map((account) => t('Reconnect {name}.', { name: account.label })),
+    ...(refreshError ? [t(refreshError)] : []),
+    ...(refreshFailed ? [t(usingLastBrief ? 'Showing the last successful brief. The latest refresh failed.' : 'The brief could not be refreshed.')] : []),
+    ...(refreshFailed && refresh?.retryAt ? [t('Downlink will retry at {time}.', { time: time(refresh.retryAt) })] : []),
+    ...(brief?.llmError ? [t('Summary') + ': ' + modelErrorMessage(brief.llmError, language)] : []),
+    ...errors.map(({ label, message }) => t(label) + ': ' + t(message)),
+  ])];
   const forecastIds = new Set(forecasts.map(({ id }) => id));
   const rawGroups = (brief?.groups ?? []).filter((group) => !panels.hiddenGroups.has(group.instanceId)
     && (!doc || group.privacy === 'local' || group.itemIds.length === 0))
@@ -133,6 +135,7 @@ export function BriefView({
       const itemIds = group.itemIds.filter((id) => !forecastIds.has(id));
       return itemIds.length || !group.itemIds.length ? [{ ...group, itemIds }] : [];
     });
+  const emptyGroups = rawGroups.filter(({ itemIds }) => !itemIds.some((id) => byId.has(id)));
   const weatherPanel = forecasts.length > 0 ? (
     <div className="weather-stack">
       {forecasts.map((forecast) => <WeatherPanel key={forecast.id} forecast={forecast} clock={clock} now={now} timeZone={zone} />)}
@@ -164,10 +167,7 @@ export function BriefView({
         </div>
       )}
       <header className="top">
-        <div lang={clock.locale}>
-          <div className="date">{clock.date(now)}</div>
-          <div className="clock">{clock.time(now)}</div>
-        </div>
+        <Clock format={clock} />
         <nav className="actions" aria-label={t("Brief actions")}>
           {(demo || !empty) && <button onClick={onToggleDemo}>{demo ? t('Exit demo') : t('Try demo')}</button>}
           {!demo && (
@@ -191,25 +191,16 @@ export function BriefView({
               {Object.entries(BRIEF_LAYOUTS).map(([id, name]) => <option key={id} value={id}>{t(name)}</option>)}
             </select>
           </label>
-          <button onClick={onOpenSettings}>{t("Settings")}</button>
+          <button className={demo ? "primary" : undefined} onClick={onOpenSettings}>{t(demo ? "Set up Downlink" : "Settings")}</button>
         </nav>
       </header>
 
       {demo && <p className="demo-label small">{t("Demo · Sample data")}</p>}
-      {!demo && dailyBackground && background.error && <p role="status" className="background-status small">{t(background.error)}</p>}
-
-      {!demo && reconnectAccounts.length > 0 && (
-        <aside className="problems small" aria-label={t("Account connections")}>
-          {reconnectAccounts.map((account) => <div key={account.accountId}>{t('Reconnect {name}.', { name: account.label })}</div>)}
-          <button onClick={onOpenSettings}>{t("Manage accounts")}</button>
-        </aside>
-      )}
-      {!demo && refreshError && <p className="problems small" role="alert">{t(refreshError)}</p>}
-      {refreshFailed && (
-        <aside className="problems small" role="status">
-          <div>{usingLastBrief ? t('Showing the last successful brief. The latest refresh failed.') : t('The brief could not be refreshed.')}</div>
-          {refresh?.retryAt && <div>{t('Downlink will retry at {time}.', { time: time(refresh.retryAt) })}</div>}
-          {usingLastBrief && refresh?.errors.map((error) => <div key={error.instanceId}>{error.label}: {error.message}</div>)}
+      {doc?.headline && <h1 className="headline">{doc.headline}</h1>}
+      {warnings.length > 0 && (
+        <aside className="problems small brief-warnings" role="status" aria-label={t('Brief status')}>
+          <ul>{warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul>
+          {reconnectAccounts.length > 0 && <button onClick={onOpenSettings}>{t('Manage accounts')}</button>}
         </aside>
       )}
       {!showSidebar && reviewPanel}
@@ -236,7 +227,6 @@ export function BriefView({
         <div className="brief-stream">
           {doc && (
             <article className="brief">
-              {doc.headline && <h1 className="headline">{doc.headline}</h1>}
               <div className="sections">
                 {panels.sections.map((s, si) => (
                   <section key={si} className="card">
@@ -253,7 +243,7 @@ export function BriefView({
           {(panels.panels || rawGroups.length > 0) && (
             <div className="sections raw">
               {panels.panels}
-              {rawGroups.map((g) => {
+              {rawGroups.filter((group) => !emptyGroups.includes(group)).map((g) => {
                 const items = g.itemIds.flatMap((id) => byId.get(id) ?? []);
                 const mail = items.length > 0 && items.every(({ sourceId }) => sourceId === 'gmail' || sourceId === 'm365-mail');
                 return (
@@ -262,25 +252,17 @@ export function BriefView({
                       {t(g.label)}
                       {g.privacy === 'local' && <span className="tag">{t("local only")}</span>}
                     </h2>
-                    {items.length === 0 ? <p className="source-empty small muted">{t("No matching items.")}</p>
-                      : mail ? <MailList items={items} language={language} />
+                    {mail ? <MailList items={items} language={language} />
                       : <ul>{items.map((item) => <RawItem key={item.id} item={item} time={time} language={language} />)}</ul>}
                   </section>
                 );
               })}
             </div>
           )}
-
-          {brief && (brief.errors.length > 0 || brief.llmError) && (
-            <aside className="problems small">
-              {brief.llmError && <div>{t('Summary')}: {modelErrorMessage(brief.llmError, language)}</div>}
-              {brief.errors.map((e) => (
-                <div key={e.instanceId}>
-                  {e.label}: {e.message}
-                </div>
-              ))}
-            </aside>
+          {emptyGroups.length > 0 && (
+            <p className="source-empty small muted">{t('No matching items.')} {emptyGroups.map(({ label }) => t(label)).join(' · ')}</p>
           )}
+
         </div>
         {showSidebar && (
           <aside className="brief-sidebar" aria-label={t("Weather, reviews and fitness")}>

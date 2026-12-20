@@ -174,6 +174,7 @@ export function Integrations({ dataPermissions, accounts, instances, clientId, o
                 <button onClick={() => { chooseAccount(account.accountId); show('microsoft'); }} disabled={pending}>{t("Add services")}</button>
               )}
               <button onClick={() => void run(async () => {
+                if (!window.confirm(t('Disconnect account {name}?', { name: account.label }))) return;
                 await send({ type: 'disconnect-account', accountId: account.accountId });
                 setFeedback({ text: 'Microsoft account disconnected.' });
               }, setFeedback)} disabled={pending}>{t("Disconnect")}</button>
@@ -296,6 +297,7 @@ export function Integrations({ dataPermissions, accounts, instances, clientId, o
               )}
               {gmail && (
                 <button disabled={pending} onClick={() => void run(async () => {
+                  if (!window.confirm(t('Disconnect account {name}?', { name: gmail.label }))) return;
                   await send({ type: 'disconnect-account', accountId: gmail.accountId });
                   finish(t('Google account disconnected.'));
                 }, setDialogFeedback)}>{t("Disconnect")}</button>

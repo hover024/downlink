@@ -145,7 +145,7 @@ export default defineBackground(() => {
 
   browser.runtime.onInstalled.addListener(async ({ reason }) => {
     await schedule();
-    if (reason === 'install') await browser.runtime.openOptionsPage();
+    if (reason === 'install') await browser.tabs.create({ url: browser.runtime.getURL(BRIEF_PAGE) + '?demo=1' });
   });
 
   browser.runtime.onStartup.addListener(async () => {

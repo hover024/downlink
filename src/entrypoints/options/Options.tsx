@@ -101,11 +101,13 @@ function Field({ field, value, accounts, onChange }: {
 function SourceCard({
   inst,
   accounts,
+  modelConsent,
   onChange,
   onRemove,
 }: {
   inst: SourceInstance;
   accounts: readonly Account[];
+  modelConsent: boolean;
   onChange: (next: SourceInstance) => void;
   onRemove: () => void;
 }) {
@@ -115,15 +117,21 @@ function SourceCard({
   const Panel = sourceSettingsPanels[inst.sourceId];
   const config: SourceConfig = { ...source.defaultConfig, ...inst.config };
   return (
-    <div className={`source ${inst.enabled ? '' : 'disabled'}`}>
-      <div className="source-head">
-        <label className="toggle">
-          <input type="checkbox" checked={inst.enabled} onChange={(e) => onChange({ ...inst, enabled: e.target.checked })} />
-          <input className="label-input" value={inst.label} onChange={(e) => onChange({ ...inst, label: e.target.value })} />
+    <details className={`source ${inst.enabled ? '' : 'disabled'}`}>
+      <summary className="source-head">
+        <input type="checkbox" checked={inst.enabled} aria-label={t('Enable {name}', { name: t(inst.label) })}
+          onChange={(event) => onChange({ ...inst, enabled: event.target.checked })} />
+        <span className="source-name">{t(inst.label)}</span>
+        <span className="tag">{t(PRIVACY.find((mode) => mode.value === inst.privacy)?.label ?? '')}</span>
+      </summary>
+      <div className="source-body">
+        {inst.enabled && inst.privacy === 'full' && !modelConsent &&
+          <p className="muted small">{t('Model sharing is off for all sources.')}</p>}
+        <label className="field">
+          <span className="label">{t('Source name')}</span>
+          <input value={inst.label} aria-label={t('Name of {name}', { name: t(inst.label) })}
+            onChange={(event) => onChange({ ...inst, label: event.target.value })} />
         </label>
-        <span className="muted small">{t(source.name)}</span>
-        <button className="link" onClick={onRemove}>{t("Remove")}</button>
-      </div>
       <div className="grid">
         {source.settings.map((f) => (
           <Field
@@ -146,26 +154,45 @@ function SourceCard({
         </label>
       </div>
       {Panel && <Panel />}
-    </div>
+        <button className="link" aria-label={t('Remove {name}', { name: t(inst.label) })}
+          onClick={() => { if (window.confirm(t('Remove source {name}?', { name: t(inst.label) }))) onRemove(); }}>
+          {t('Remove')}
+        </button>
+      </div>
+    </details>
   );
+}
+
+function preferenceSignature(settings: Settings): string {
+  const { accounts: _accounts, oauth: _oauth, revision: _revision, ...preferences } = settings;
+  return JSON.stringify(preferences);
 }
 
 export function Options() {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [saved, setSaved] = useState<'idle' | 'saved' | 'error'>('idle');
   const [saving, setSaving] = useState(false);
+  const [savedSignature, setSavedSignature] = useState('');
   const [message, setMessage] = useState('');
   const [generation, setGeneration] = useState<BriefGenerationFeedback>();
   const [dataPermissions, setDataPermissions] = useState(false);
 
   useEffect(() => {
     void detectDataPermissions().then(setDataPermissions);
-    void loadSettings().then(setSettings);
+    void loadSettings().then((value) => { setSettings(value); setSavedSignature(preferenceSignature(value)); });
     return onKeyChange<Settings>(STORAGE_KEYS.settings, (value) => {
       const next = normalizeSettings(value);
       setSettings((draft) => draft ? { ...draft, accounts: next.accounts, oauth: next.oauth } : next);
     });
   }, []);
+
+  const dirty = Boolean(settings && savedSignature && preferenceSignature(settings) !== savedSignature);
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
 
   if (!settings) return null;
   const t = textFor(settings.language);
@@ -187,7 +214,9 @@ export function Options() {
 
   const provider = providers[settings.provider.id] ?? providers.anthropic!;
   const reload = async () => {
-    setSettings(await loadSettings());
+    const value = await loadSettings();
+    setSettings(value);
+    setSavedSignature(preferenceSignature(value));
     setMessage('');
     setSaved('idle');
     setGeneration(undefined);
@@ -223,6 +252,7 @@ export function Options() {
       const { accounts: _accounts, oauth: _oauth, ...preferences } = settings;
       const revision = await send({ type: 'save-settings', settings: preferences });
       setSettings((draft) => draft && { ...draft, revision });
+      setSavedSignature(preferenceSignature(settings));
       setSaved('saved');
       if (thenRefresh) {
         try {
@@ -245,6 +275,18 @@ export function Options() {
       <h1>Downlink</h1>
       <p className="muted">{t("Add an integration to see its items in your brief. AI summaries are optional.")}</p>
 
+      <nav className="settings-nav" aria-label={t('Settings sections')}>
+        <a href="#sources">{t('Sources')}</a><a href="#brief">{t('Brief')}</a>
+        <a href="#ai">{t('AI summaries (optional)')}</a><a href="#fitness">{t('Fitness')}</a>
+      </nav>
+      {!settings.sources.length && (
+        <section>
+          <h2>{t('Quick start in two minutes')}</h2>
+          <p>{t('Try an ICS calendar, weather and reminders. Add an API key or a local Ollama endpoint if you want an AI summary.')}</p>
+          <a href="#sources">{t('Choose sources')}</a>
+        </section>
+      )}
+
       <Integrations
         dataPermissions={dataPermissions}
         accounts={settings.accounts}
@@ -260,7 +302,7 @@ export function Options() {
         }}
       />
 
-      <section>
+      <section id="sources">
         <h2>{t("Sources")}</h2>
         {settings.sources.length === 0 && <p className="muted">{t("Use + Integration to choose a source.")}</p>}
         {settings.sources.map((inst, i) => (
@@ -268,13 +310,14 @@ export function Options() {
             key={inst.instanceId}
             inst={inst}
             accounts={settings.accounts}
+            modelConsent={settings.modelConsent}
             onChange={(next) => updateSource(i, next)}
             onRemove={() => update({ sources: settings.sources.filter((_, j) => j !== i) })}
           />
         ))}
       </section>
 
-      <section>
+      <section id="brief">
         <h2>{t("Brief")}</h2>
         <div className="grid">
           <label className="field">
@@ -313,7 +356,7 @@ export function Options() {
         </label>
       </section>
 
-      <section>
+      <section id="ai">
         <h2>{t("AI summaries (optional)")}</h2>
         <label className="consent">
           <input type="checkbox" checked={settings.modelConsent} onChange={(e) => update({
@@ -386,6 +429,7 @@ export function Options() {
         <button className="primary" disabled={saving} onClick={() => void onSave(false)}>{t("Save")}</button>
         <button disabled={saving} onClick={() => void onSave(true)}>{t("Save and generate now")}</button>
         <span className="small muted" role="status">{saving ? (saved === 'saved' ? t('Generating brief…') : t('Saving…')) : saved === 'saved' ? t('Saved.') : ''}</span>
+        {dirty && <span className="small muted" role="status">{t('Unsaved changes')}</span>}
         {message && <span className={`small ${saved === 'error' ? 'error' : 'muted'}`}>{t(message)}</span>}
         {generation && (
           <div className="generation-result small">

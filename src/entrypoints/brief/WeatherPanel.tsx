@@ -12,11 +12,16 @@ interface WeatherProps {
 }
 
 export function WeatherPanel({ forecast, clock, now, timeZone }: WeatherProps) {
+  const [observed, setObserved] = useState(now);
+  useEffect(() => {
+    const timer = setInterval(() => setObserved(new Date()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
   const { tempMinC, tempMaxC, weatherCode, rainChanceMaxPct, windMaxKmh } = forecast.meta ?? {};
   const visual = weatherAppearance(typeof weatherCode === 'number' ? weatherCode : undefined);
   const copy = weatherCopy(clock.locale);
   const place = forecast.title.match(/^Weather today in (.+)$/u)?.[1];
-  const currentHour = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hourCycle: 'h23', timeZone }).format(now);
+  const currentHour = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hourCycle: 'h23', timeZone }).format(observed);
   const hourly = readHourlyForecast(forecast).filter(({ time }) => time.slice(0, 2) >= currentHour);
   const number = new Intl.NumberFormat(clock.locale);
   const celsius = new Intl.NumberFormat(clock.locale, { style: 'unit', unit: 'celsius', unitDisplay: 'long' });
@@ -63,3 +68,4 @@ export function WeatherPanel({ forecast, clock, now, timeZone }: WeatherProps) {
     </section>
   );
 }
+import { useEffect, useState } from 'react';

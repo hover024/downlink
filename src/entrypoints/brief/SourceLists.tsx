@@ -1,4 +1,5 @@
 import { textFor } from '../../i18n/text';
+import { useText } from '../../i18n/language';
 import { mailCopy } from '../../i18n/mail';
 import { useState } from 'react';
 import type { BriefLanguage } from '../../core/brief-language';
@@ -9,9 +10,11 @@ import { mailText } from './brief-items';
 const MAIL_PAGE_SIZE = 6;
 
 export function SummaryBullet({ bullet, items }: { bullet: BriefBullet; items: ReadonlyMap<string, BriefItem> }) {
+  const t = useText();
   const link = bullet.itemIds?.length === 1 ? httpsLink(items.get(bullet.itemIds[0]!)?.url) : undefined;
   return (
     <li className={`bullet ${bullet.priority}`}>
+      {bullet.priority === 'high' && <span className="sr-only">{t('Important')}. </span>}
       {link ? (
         <><a href={link} target="_blank" rel="noreferrer">{bullet.text}</a> <span className="small muted">({new URL(link).hostname})</span></>
       ) : bullet.text}

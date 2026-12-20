@@ -45,7 +45,7 @@ export function FitnessSettings({ dataPermissions, lookbackDays, onChangeLookbac
   });
 
   return (
-    <section>
+    <section id="fitness">
       <h2>{t("Fitness")}</h2>
       <p className="muted small">{t("Fitness cards stay in this browser and are excluded from the AI brief.")}</p>
       <div className="source">
