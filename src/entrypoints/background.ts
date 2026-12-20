@@ -1,6 +1,6 @@
 import { browser } from 'wxt/browser';
 import { defineBackground } from 'wxt/utils/define-background';
-import { nextRefresh, shouldCatchUp } from '../core/brief-refresh';
+import { describeGeneration, nextRefresh, shouldCatchUp, type BriefGenerationFeedback } from '../core/brief-refresh';
 import { accountData } from '../core/data-permissions';
 import { modelHostPermission } from '../core/host-permissions';
 import { runPipeline } from '../core/pipeline';
@@ -23,7 +23,7 @@ import { modelData, sourcePermissions } from '../sources/permissions';
 
 const ALARM = 'daily-brief';
 const RETRY_ALARM = 'brief-retry';
-let generation: { revision: number; result: Promise<void> } | undefined;
+let generation: { revision: number; result: Promise<BriefGenerationFeedback> } | undefined;
 
 async function schedule() {
   const settings = await loadSettings();
@@ -31,7 +31,7 @@ async function schedule() {
   await browser.alarms.create(ALARM, { when });
 }
 
-function generate(): Promise<void> {
+function generate(): Promise<BriefGenerationFeedback> {
   const revision = getBriefRevision();
   if (generation) {
     const { result, revision: runningRevision } = generation;
@@ -42,13 +42,16 @@ function generate(): Promise<void> {
   return result;
 }
 
-async function runGeneration(revision: number) {
+async function runGeneration(revision: number): Promise<BriefGenerationFeedback> {
   const [settings, previous, previousRefresh] = await Promise.all([loadSettings(), loadBrief(), loadBriefRefresh()]);
   const githubRevision = getGithubRevision();
-  if (!settings.sources.some((source) => source.enabled)) return;
+  const modelName = settings.provider.id === 'anthropic' ? 'Claude' : 'the model';
+  if (!settings.sources.some((source) => source.enabled)) {
+    return { message: `No request sent to ${modelName}. Enable a source to generate a brief.`, warning: true };
+  }
   await saveStatus({ running: true, startedAt: new Date().toISOString() });
   try {
-    const { transientFailure, ...brief } = await runPipeline(settings, {
+    const { transientFailure, modelRequest, ...brief } = await runPipeline(settings, {
       sources,
       providers,
       fetch: readOnlyFetch((input, init) => fetch(input, init)),
@@ -71,7 +74,12 @@ async function runGeneration(revision: number) {
     });
     const refresh = nextRefresh(brief, previous, previousRefresh, settings.briefTime, new Date(), transientFailure);
     const keepLastBrief = transientFailure && Boolean(previous?.groups.length);
-    if (await saveBriefForRevision(brief, revision, { refresh, keepLastBrief, githubRevision })) await scheduleRetry();
+    const feedback = describeGeneration(brief, { name: modelName, consent: settings.modelConsent, request: modelRequest });
+    if (!await saveBriefForRevision(brief, revision, { refresh, keepLastBrief, githubRevision })) {
+      return { message: `${feedback.message} Settings changed before the result could be saved.`, warning: true };
+    }
+    await scheduleRetry();
+    return feedback;
   } finally {
     await saveStatus({ running: false });
   }
@@ -121,7 +129,7 @@ export default defineBackground(() => {
 
   // sendResponse + `return true` works the same in Chrome and Firefox.
   browser.runtime.onMessage.addListener((message: Message, _sender, sendResponse) => {
-    let job: Promise<void | string | number>;
+    let job: Promise<void | string | number | BriefGenerationFeedback>;
     switch (message?.type) {
       case 'refresh': job = generate(); break;
       case 'check-reviews': job = checkGithubReviews(); break;

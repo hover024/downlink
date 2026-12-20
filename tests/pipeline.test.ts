@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
+import { describeGeneration } from '../src/core/brief-refresh';
 import { runPipeline } from '../src/core/pipeline';
 import { defaultSettings, type Settings } from '../src/core/settings';
 import type { LLMProvider, Source, SourceInstance } from '../src/core/types';
+import { anthropicProvider } from '../src/providers/anthropic';
 
 const now = new Date('2026-12-15T06:30:00Z');
 
@@ -118,6 +120,8 @@ describe('runPipeline', () => {
     expect(provider.generate).not.toHaveBeenCalled();
     expect(res.items).toHaveLength(2);
     expect(res.llmError).toBeUndefined();
+    expect(describeGeneration(res, { name: 'Claude', consent: false, request: res.modelRequest }).message)
+      .toBe('No request sent to Claude. Model sharing is off.');
   });
 
   it('keeps successful empty and local groups without requesting a model', async () => {
@@ -130,6 +134,49 @@ describe('runPipeline', () => {
     expect(res.groups.map((group) => group.itemIds)).toEqual([['w:a', 'w:b'], []]);
     expect(res.errors).toEqual([]);
     expect(res.llmError).toBeUndefined();
+    expect(describeGeneration(res, { name: 'Claude', consent: true, request: res.modelRequest }).message)
+      .toBe('No request sent to Claude. Source privacy kept all collected items local.');
+  });
+
+  it('distinguishes a blocked request, a network failure and an HTTP response from Claude', async () => {
+    const settings = settingsWith({
+      sources: [calendarInstance],
+      provider: { id: 'anthropic', apiKey: 'fixture-key', model: anthropicProvider.defaultModel },
+    });
+    const fetchImpl = vi.fn<typeof fetch>();
+    const deps = { sources: { cal: calendar }, providers: { anthropic: anthropicProvider }, now, fetch: fetchImpl };
+    const summarize = (result: Awaited<ReturnType<typeof runPipeline>>) =>
+      describeGeneration(result, { name: 'Claude', consent: true, request: result.modelRequest });
+
+    const blocked = await runPipeline(settings, {
+      ...deps, allowModel: async () => { throw new Error('Review data permissions for Downlink in Settings.'); },
+    });
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(summarize(blocked)).toEqual({
+      message: 'No request sent to Claude. Review data permissions for Downlink in Settings.',
+      warning: true,
+    });
+
+    fetchImpl.mockRejectedValueOnce(new TypeError('Network unavailable'));
+    const unavailable = await runPipeline(settings, deps);
+    expect(summarize(unavailable)).toEqual({
+      message: 'Tried to reach Claude. No response received. Network unavailable',
+      warning: true,
+    });
+
+    fetchImpl.mockResolvedValueOnce(Response.json({ error: { message: 'Invalid key' } }, { status: 401 }));
+    const rejected = await runPipeline(settings, deps);
+    expect(summarize(rejected)).toEqual({
+      message: 'Claude replied, but the AI summary could not be generated. Anthropic API 401: Invalid key',
+      warning: true,
+    });
+
+    fetchImpl.mockResolvedValueOnce(Response.json({
+      content: [{ type: 'text', text: JSON.stringify(goodAnswer) }],
+    }));
+    const completed = await runPipeline(settings, deps);
+    expect(completed.modelRequest).toBe('responded');
+    expect(summarize(completed).message).toBe('Claude generated the brief.');
   });
 
   it('aborts a timed-out model and keeps the collected items', async () => {

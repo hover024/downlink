@@ -1,5 +1,6 @@
 import { FitnessSettings } from './FitnessSettings';
 import { useEffect, useId, useState } from 'react';
+import type { BriefGenerationFeedback } from '../../core/brief-refresh';
 import { modelBaseUrl, modelDestination, modelHostPermission } from '../../core/host-permissions';
 import { normalizeSettings, SETTINGS_CONFLICT, updateModelDestination, type Settings } from '../../core/settings';
 import type { Account, PrivacyMode, SettingField, SourceConfig, SourceInstance } from '../../core/types';
@@ -156,6 +157,7 @@ export function Options() {
   const [saved, setSaved] = useState<'idle' | 'saved' | 'error'>('idle');
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
+  const [generation, setGeneration] = useState<BriefGenerationFeedback>();
   const [dataPermissions, setDataPermissions] = useState(false);
 
   useEffect(() => {
@@ -172,6 +174,7 @@ export function Options() {
   const update = (patch: Partial<Settings>) => {
     setSettings((draft) => draft && { ...draft, ...patch });
     setSaved('idle');
+    setGeneration(undefined);
   };
   const updateSource = (i: number, next: SourceInstance) => {
     const list = settings.sources.slice();
@@ -188,11 +191,15 @@ export function Options() {
     setSettings(await loadSettings());
     setMessage('');
     setSaved('idle');
+    setGeneration(undefined);
   };
 
   const onSave = async (thenRefresh: boolean) => {
     // Ask for any extra hosts first, while we're still inside the click gesture.
     setSaving(true);
+    setSaved('idle');
+    setGeneration(undefined);
+    setMessage('');
     try {
       if (settings.modelConsent || settings.provider.apiKey) modelBaseUrl(settings.provider);
       const active = settings.sources.filter((s) => s.enabled);
@@ -208,14 +215,19 @@ export function Options() {
         ...requirements.flatMap(({ data }) => data),
         ...(needsModel ? modelData(settings, sources) : []),
       ];
-      setMessage('');
       const granted = await requestDataPermissions({ origins: [...new Set(origins)] }, data, dataPermissions);
       if (!granted) setMessage('Some services need additional permissions. Save again to grant them.');
       const { accounts: _accounts, oauth: _oauth, ...preferences } = settings;
       const revision = await send({ type: 'save-settings', settings: preferences });
       setSettings((draft) => draft && { ...draft, revision });
-      if (thenRefresh) await send({ type: 'refresh' });
       setSaved('saved');
+      if (thenRefresh) {
+        try {
+          setGeneration(await send({ type: 'refresh' }));
+        } catch (error) {
+          setGeneration({ message: error instanceof Error ? error.message : 'Downlink could not refresh the brief.', warning: true });
+        }
+      }
     } catch (e) {
       setSaved('error');
       setMessage(e instanceof Error ? e.message : String(e));
@@ -348,8 +360,16 @@ export function Options() {
           Save
         </button>
         <button disabled={saving} onClick={() => void onSave(true)}>Save and generate now</button>
-        <span className="small muted">{saved === 'saved' ? 'Saved.' : ''}</span>
+        <span className="small muted" role="status">{saving ? (saved === 'saved' ? 'Generating brief…' : 'Saving…') : saved === 'saved' ? 'Saved.' : ''}</span>
         {message && <span className={`small ${saved === 'error' ? 'error' : 'muted'}`}>{message}</span>}
+        {generation && (
+          <div className="generation-result small">
+            <span className={generation.warning ? 'error' : 'muted'} role={generation.warning ? 'alert' : 'status'}>
+              {generation.message}
+            </span>
+            {' '}<a href="/newtab.html" target="_blank" rel="noreferrer">Open brief</a>
+          </div>
+        )}
         {message === SETTINGS_CONFLICT && <button onClick={() => void reload()}>Reload saved settings</button>}
       </div>
     </main>
