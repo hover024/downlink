@@ -9,6 +9,7 @@ import { handleGarminMessage, refreshGarmin } from '../fitness/garmin';
 import { GARMIN_CARD, readFitnessCard, STRAVA_CARD } from '../fitness/storage';
 import type { Message } from '../lib/messages';
 import { requireDataPermissions, requireSiteAccess } from '../lib/data-consent';
+import { dailyBackground, type BackgroundResult } from '../lib/daily-background';
 import {
   connectGoogle, connectMicrosoft, disconnectAccount, getAccessToken, getBriefRevision, getGithubRevision,
   saveBriefForRevision, savePreferences,
@@ -153,9 +154,13 @@ export default defineBackground(() => {
 
   // sendResponse + `return true` works the same in Chrome and Firefox.
   browser.runtime.onMessage.addListener((message: Message, _sender, sendResponse) => {
-    let job: Promise<void | string | number | BriefGenerationFeedback>;
+    let job: Promise<void | string | number | BriefGenerationFeedback | { background: BackgroundResult }>;
     switch (message?.type) {
       case 'refresh': job = generate(); break;
+      case 'daily-background':
+        job = (generation?.result.catch(() => undefined) ?? Promise.resolve())
+          .then(() => dailyBackground(message.change)).then((background) => ({ background }));
+        break;
       case 'check-reviews': job = checkGithubReviews(); break;
       case 'save-settings': job = savePreferences(message.settings).then(async (revision) => { await schedule(); return revision; }); break;
       case 'connect-microsoft':

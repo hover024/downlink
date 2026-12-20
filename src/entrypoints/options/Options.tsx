@@ -7,6 +7,7 @@ import type { Account, PrivacyMode, SettingField, SourceConfig, SourceInstance }
 import { send } from '../../lib/messages';
 import { detectDataPermissions, requestDataPermissions } from '../../lib/data-consent';
 import { loadSettings, onKeyChange } from '../../lib/storage';
+import { BACKGROUND_ORIGINS } from '../../lib/wikimedia-background';
 import { providers } from '../../providers';
 import { sources } from '../../sources';
 import { modelData, sourcePermissions } from '../../sources/permissions';
@@ -211,6 +212,7 @@ export function Options() {
       });
       const origins = requirements.flatMap(({ origins }) => origins);
       if (needsModel) origins.push(modelHostPermission(settings.provider));
+      if (settings.dailyBackground) origins.push(...BACKGROUND_ORIGINS);
       const data = [
         ...requirements.flatMap(({ data }) => data),
         ...(needsModel ? modelData(settings, sources) : []),
@@ -292,6 +294,11 @@ export function Options() {
           <input type="checkbox" checked={settings.openBriefOnSchedule}
             onChange={(e) => update({ openBriefOnSchedule: e.target.checked })} />
           <span>Open the brief at this time while the browser is running.</span>
+        </label>
+        <label className="consent">
+          <input type="checkbox" checked={settings.dailyBackground}
+            onChange={(e) => update({ dailyBackground: e.target.checked })} />
+          <span>Find a new background on Wikimedia Commons each day.</span>
         </label>
         <label className="field">
           <span className="label">About you</span>

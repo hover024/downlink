@@ -4,6 +4,37 @@
   padding: 48px 32px 64px;
 }
 
+.page.with-photo {
+  isolation: isolate;
+  color-scheme: dark;
+  --surface: #182327ee;
+  --text: #f5f4ed;
+  --muted: #c3cfca;
+  --line: #ffffff2c;
+  --accent: #ff9865;
+  --accent-soft: #ff98652b;
+  --danger: #ffc4b4;
+  color: var(--text);
+}
+.brief-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: #10191e;
+  pointer-events: none;
+}
+.brief-backdrop img { width: 100%; height: 100%; object-fit: cover; object-position: center 45%; }
+.brief-backdrop::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, #0d191da8, #0d191dd6 62%, #0d191deb),
+    linear-gradient(90deg, #0d191d6e, transparent 70%);
+}
+.with-photo .card { box-shadow: 0 8px 26px #0e171c36; }
+.photo-credit { margin-top: 20px; overflow-wrap: anywhere; }
+.background-status { color: var(--muted); margin: 0 0 16px; }
+
 .top {
   display: flex;
   justify-content: space-between;
@@ -107,9 +138,32 @@
 .fitness-metrics dt { font-size: 12px; color: var(--muted); }
 .fitness-metrics dd { margin: 2px 0 0; font-size: 20px; font-variant-numeric: tabular-nums; }
 .fitness-workout, .fitness-meta { border-top: 1px solid var(--line); padding-top: 10px; }
+.training-suggestion {
+  border-left: 3px solid var(--accent);
+  background: var(--accent-soft);
+  padding: 10px 12px;
+  margin-bottom: 14px;
+  border-radius: 0 8px 8px 0;
+}
+.training-suggestion h3 { font-size: 13px; font-weight: 500; color: var(--muted); margin: 0; }
+.training-suggestion strong { display: block; margin-top: 2px; font-size: 18px; font-weight: 600; }
+.training-suggestion p { margin: 3px 0 0; }
 .fitness-meta { margin-top: 12px; }
 .card .fitness-activities { display: grid; gap: 8px; margin-top: 12px; overflow-wrap: anywhere; }
 .fitness-error { color: var(--danger); }
+
+@media (min-width: 720px) {
+  .fitness-garmin:only-child {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr);
+    gap: 0 24px;
+  }
+  .fitness-garmin:only-child .fitness-header,
+  .fitness-garmin:only-child .fitness-meta,
+  .fitness-garmin:only-child > p { grid-column: 1 / -1; }
+  .fitness-garmin:only-child .training-suggestion { grid-area: 2 / 2 / 4 / 3; align-self: center; margin: 12px 0 0; }
+}
 
 @media (max-width: 600px) {
   .page { padding: 24px 16px 48px; }

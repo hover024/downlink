@@ -62,6 +62,8 @@ Gmail and Google Calendar are macOS only, advanced: requires building a native h
 
 The Downlink tab can also show fitness data under **Settings → Fitness**. These cards are stored in the browser and stay outside the AI brief.
 
+The Garmin card uses today’s available sleep, Body Battery and recent workout to suggest a comfortable training focus. It explains which readings informed the suggestion and waits for fresh data before suggesting an activity.
+
 | Card | What it shows | Setup |
 | --- | --- | --- |
 | Garmin Connect | Latest workout, sleep duration and Body Battery | Connect your own Garmin account with a Personal API key. Refreshes on the daily schedule or when you click **Update Garmin**. |
@@ -72,6 +74,10 @@ The Downlink tab can also show fitness data under **Settings → Fitness**. Thes
 **Strava.** Request your [Strava account archive](https://support.strava.com/en-us/articles/15401919-how-do-i-export-my-strava-data), unzip it and select `activities.csv` under **Fitness**. The importer accepts the English activity headers and files up to 12 MB. It keeps only the displayed activity summaries and counts. This is a local file import. [Strava's API policy](https://www.strava.com/legal/api_policy) restricts use of API data in AI applications.
 
 To try the fitness UI without connecting an account, click **Try example data** in the Strava section and open the Downlink brief. The card labels these workouts as examples.
+
+### Daily background
+
+Turn on the daily background under **Settings → Brief** to download a different licensed photograph from Wikimedia Commons each day. Downlink chooses a general photo category from local weather, agenda or RSS activity. The photo lookup uses only that category or the date. **Change photo** chooses another image. The Downlink tab credits the photographer and links to the source file and license.
 
 ## Run in development
 

@@ -1,4 +1,28 @@
 import type { BriefResult } from '../../core/types';
+import { localDateKey } from '../../core/dates';
+import type { GarminCard } from '../../fitness/models';
+import type { BackgroundPhoto } from '../../lib/wikimedia-background';
+
+export const demoBackground: BackgroundPhoto = {
+  image: '/backgrounds/yosemite-demo.jpg',
+  title: 'Yosemite Valley from Tunnel View',
+  author: 'David Iliff',
+  fileUrl: 'https://commons.wikimedia.org/wiki/File:Tunnel_View_2,_Yosemite_Valley,_Yosemite_NP_-_Diliff.jpg',
+  license: 'CC BY-SA 3.0',
+  licenseUrl: 'https://creativecommons.org/licenses/by-sa/3.0/',
+};
+
+export function sampleGarmin(now: Date, zone: string): GarminCard {
+  return {
+    device: 'sample watch',
+    summary: {
+      day: localDateKey(now, zone), syncedAt: now.toISOString(), sleepSeconds: 5 * 3600 + 45 * 60, bodyBattery: 24,
+      workout: { id: 'demo-ride', name: 'Evening ride', date: localDateKey(new Date(now.getTime() - 86_400_000), zone),
+        durationSeconds: 82 * 60, distanceKm: 31.4 },
+      unavailable: [],
+    },
+  };
+}
 
 export function sampleBrief(): BriefResult {
   return {

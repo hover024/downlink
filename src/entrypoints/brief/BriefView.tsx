@@ -3,12 +3,17 @@ import { useFitnessCard } from '../../fitness/use-card';
 import { FitnessPanel } from './FitnessPanel';
 import { useEffect, useState } from 'react';
 import type { BriefRefresh } from '../../core/brief-refresh';
+import { localDateKey } from '../../core/dates';
 import type { Account, BriefItem, BriefResult } from '../../core/types';
+import type { BackgroundResult } from '../../lib/daily-background';
+import { send } from '../../lib/messages';
 import type { GithubReviews } from '../../lib/oauth/github-reviews';
+import { demoBackground, sampleGarmin } from './demo';
 
 interface Props {
   brief: BriefResult | null;
   demo: boolean;
+  dailyBackground: boolean;
   configured: boolean;
   running: boolean;
   reconnectAccounts: Account[];
@@ -55,12 +60,38 @@ function RawItem({ item }: { item: BriefItem }) {
 }
 
 export function BriefView({
-  brief, demo, configured, running, reconnectAccounts, refreshError, refresh,
+  brief, demo, dailyBackground, configured, running, reconnectAccounts, refreshError, refresh,
   reviews, reviewError, checkingReviews, onCheckReviews, onToggleDemo, onRefresh, onOpenSettings,
 }: Props) {
   const now = useClock();
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const day = localDateKey(now, zone);
   const garmin = useFitnessCard(GARMIN_CARD);
   const strava = useFitnessCard(STRAVA_CARD);
+  const [background, setBackground] = useState<BackgroundResult>({});
+  const [changingPhoto, setChangingPhoto] = useState(false);
+  const photo = demo ? demoBackground : dailyBackground ? background.photo : undefined;
+
+  useEffect(() => {
+    if (!dailyBackground || demo) return;
+    let active = true;
+    void send({ type: 'daily-background', change: false }).then(
+      (result) => { if (active) setBackground(result); },
+      () => { if (active) setBackground({ error: 'Downlink could not load a background photo.' }); },
+    );
+    return () => { active = false; };
+  }, [day, dailyBackground, demo]);
+
+  const changePhoto = async () => {
+    setChangingPhoto(true);
+    try {
+      setBackground(await send({ type: 'daily-background', change: true }));
+    } catch {
+      setBackground((current) => ({ ...current, error: 'Downlink could not load a background photo.' }));
+    } finally {
+      setChangingPhoto(false);
+    }
+  };
   const empty = !configured && !garmin && !strava;
   const doc = brief?.document ?? null;
   const refreshFailed = !demo && Boolean(refresh?.errors.length);
@@ -71,7 +102,12 @@ export function BriefView({
   const rawGroups = (brief?.groups ?? []).filter((g) => !doc || g.privacy === 'local' || g.itemIds.length === 0);
 
   return (
-    <main className="page">
+    <main className={photo ? 'page with-photo' : 'page'}>
+      {photo && (
+        <div className="brief-backdrop" aria-hidden="true">
+          <img src={photo.image} alt="" />
+        </div>
+      )}
       <header className="top">
         <div>
           <div className="date">{now.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })}</div>
@@ -89,11 +125,17 @@ export function BriefView({
               {checkingReviews ? 'Checking reviews…' : 'Check for reviews'}
             </button>
           )}
+          {!demo && dailyBackground && (
+            <button disabled={changingPhoto} onClick={() => void changePhoto()}>
+              {changingPhoto ? 'Finding photo…' : 'Change photo'}
+            </button>
+          )}
           <button onClick={onOpenSettings}>Settings</button>
         </nav>
       </header>
 
       {demo && <p className="demo-label small">Demo · Sample data</p>}
+      {!demo && dailyBackground && background.error && <p role="status" className="background-status small">{background.error}</p>}
 
       {!demo && reconnectAccounts.length > 0 && (
         <aside className="problems small" aria-label="Account connections">
@@ -198,7 +240,7 @@ export function BriefView({
         </aside>
       )}
 
-      {!demo && <FitnessPanel garmin={garmin} strava={strava} />}
+      <FitnessPanel garmin={demo ? sampleGarmin(now, zone) : garmin} strava={demo ? undefined : strava} now={now} demo={demo} />
 
       {brief && !demo && (
         <footer className="meta small muted">
@@ -206,6 +248,13 @@ export function BriefView({
           {brief.model && <> · {brief.model}</>}
           {brief.usage && <> · {brief.usage.inputTokens + brief.usage.outputTokens} tokens</>}
         </footer>
+      )}
+      {photo && (
+        <div className="photo-credit small muted">
+          <a href={photo.fileUrl} target="_blank" rel="noreferrer">{photo.title}</a>
+          {photo.author && <> · {photo.author}</>}
+          {' · '}{photo.licenseUrl ? <a href={photo.licenseUrl} target="_blank" rel="noreferrer">{photo.license}</a> : photo.license}
+        </div>
       )}
     </main>
   );

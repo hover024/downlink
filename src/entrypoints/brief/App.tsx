@@ -74,6 +74,7 @@ export function App() {
     <BriefView
       brief={demo ?? (configured ? brief : null)}
       demo={!!demo}
+      dailyBackground={settings?.dailyBackground ?? false}
       configured={configured}
       running={status.running}
       reconnectAccounts={settings?.accounts.filter((account) => reconnect.includes(account.accountId)) ?? []}
