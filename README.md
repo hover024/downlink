@@ -49,10 +49,14 @@ flowchart LR
 | Microsoft 365 Calendar | Events and meeting links | [Connect a work or school account](docs/setup-microsoft.md). |
 | Microsoft 365 Mail | Unread Inbox messages, short previews and unread count | Supports accounts in several tenants. |
 | Microsoft Teams chats | Unread one-to-one and group chat messages | Uses Graph's read timestamp. |
-| Gmail Inbox | Inbox messages received today, with an unread-only filter | [Connect one Google account on macOS](docs/setup-gmail.md). |
-| Google Calendar | Today's events from the primary calendar | Uses the same Google account as Gmail Inbox. |
+| Gmail Inbox | Inbox messages received today, with an unread-only filter | macOS only, advanced: requires building a native helper (Xcode Command Line Tools). |
+| Google Calendar | Today's events from the primary calendar | macOS only, advanced: requires building a native helper (Xcode Command Line Tools). |
 | Weather (Open-Meteo) | Daily summary, plus a cycling (wind/rain) or astronomy (cloud cover tonight) focus | Free, no key. |
 | Reminders & countdowns | `2027-03-01 Lease buyout` countdowns and `monthly 20-30 …` reminders | Fully local data. |
+
+### Gmail and Google Calendar
+
+Gmail and Google Calendar are macOS only, advanced: requires building a native helper (Xcode Command Line Tools). Both use the same Google account and helper. Google requires a secret for the Desktop OAuth client, so the helper stores that secret and the refresh token in your login Keychain. The extension receives short-lived access tokens. Follow the [Google setup guide](docs/setup-gmail.md) to install the helper and connect your account.
 
 ### Fitness cards
 
