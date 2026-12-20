@@ -22,6 +22,6 @@ For each source, choose **Send to the model** to share its collected data, **Sen
 
 ## Change or remove access
 
-Remove a source and save to clear its previously cached brief. Disconnect an account to remove its local authorization, and use the provider's account settings if you also want to revoke the OAuth grant. Use **Disconnect and clear** for Garmin and **Clear Strava data** for imported activities. You can remove the extension to clear its browser storage. To remove the helper's separate Keychain entries, search for `io.downlink.gmail` in macOS Keychain Access and remove its entries, then remove the locally installed helper and native messaging registrations using the paths in `native/gmail/install.sh`.
+Remove a source and save to clear its previously cached brief. Disconnect an account to remove its local authorization, and use the provider's account settings if you also want to revoke the OAuth grant. Use **Disconnect and clear** for Garmin and **Clear Strava data** for imported activities. You can remove the extension to clear its browser storage. Follow the [Google helper uninstall instructions](setup-gmail.md#uninstall) to remove its separate Keychain entries, installed files, and native messaging registrations.
 
 For privacy questions, [open a Downlink issue](https://github.com/hover024/downlink/issues). Leave private URLs, email contents, tokens and credentials out of your report.

@@ -26,6 +26,14 @@ const TITLES: Record<Step, string> = {
 };
 type Feedback = { text: string; error?: boolean };
 
+function GmailSetupLink() {
+  return (
+    <a href="https://github.com/hover024/downlink/blob/main/docs/setup-gmail.md" target="_blank" rel="noreferrer">
+      Google helper setup guide
+    </a>
+  );
+}
+
 function Notice({ feedback }: { feedback: Feedback | undefined }) {
   if (!feedback) return null;
   return (
@@ -198,8 +206,9 @@ export function Integrations({ dataPermissions, accounts, instances, clientId, o
             </button>
             <button className="integration-option" onClick={() => setStep('gmail')} disabled={!mac}>
               <strong>Google</strong>
-              <span>{mac ? "Today's Gmail Inbox and Google Calendar" : 'Gmail and Calendar require the Downlink helper for macOS'}</span>
+              <span>{mac ? "Today's Gmail Inbox and Google Calendar" : 'Requires the macOS helper'}</span>
             </button>
+            {!mac && <div className="small"><GmailSetupLink /></div>}
             {standaloneSources.map((source) => (
               <button className="integration-option" key={source.id} onClick={() => {
                 onAddSource(source);
@@ -215,7 +224,8 @@ export function Integrations({ dataPermissions, accounts, instances, clientId, o
         {step === 'gmail' && (
           <>
             {gmail && <p>{gmail.label}</p>}
-            <p>Connect one account to read today's Gmail Inbox and primary Google Calendar. Google sign-in requires the Downlink helper on this Mac.</p>
+            <p>Connect one account to read today's Gmail Inbox and primary Google Calendar. Requires the macOS helper.</p>
+            <p className="small"><GmailSetupLink /></p>
             <div className="account-actions">
               {(!gmail || gmailNeedsReconnect) && (
                 <button className="primary" disabled={pending || !mac} onClick={() => void connectGoogle()}>

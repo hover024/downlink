@@ -7,9 +7,34 @@ if [[ $(uname -s) != Darwin ]]; then
   exit 1
 fi
 
-if (( $# > 2 )); then
-  printf '%s\n' 'Usage: bash native/gmail/install.sh [google-desktop-client.json] [chrome-extension-id]' >&2
+if (( $# > 2 )) || [[ ${1:-} == --uninstall && $# != 1 ]]; then
+  printf '%s\n' 'Usage: bash native/gmail/install.sh [google-desktop-client.json] [chrome-extension-id] | --uninstall' >&2
   exit 1
+fi
+
+support_dir="$HOME/Library/Application Support"
+app_dir="$support_dir/Downlink"
+helper="$app_dir/gmail-helper"
+
+if [[ ${1:-} == --uninstall ]]; then
+  for account in account desktop-client; do
+    if security delete-generic-password -s io.downlink.gmail -a "$account" >/dev/null 2>&1; then
+      continue
+    else
+      result=$?
+      # security returns 44 (errSecItemNotFound) if the entry is already gone.
+      if [[ $result != 44 ]]; then
+        printf '%s\n' "Could not remove the Downlink Keychain entry $account. Unlock the login Keychain and try again." >&2
+        exit 1
+      fi
+    fi
+  done
+  rm -f -- "$helper" "$helper.next" "$app_dir/gmail.lock"
+  for vendor in Mozilla zen Google/Chrome; do
+    rm -f -- "$support_dir/$vendor/NativeMessagingHosts/io.downlink.gmail.json"
+  done
+  printf '%s\n' 'Downlink Gmail helper uninstalled.'
+  exit 0
 fi
 
 client_file=${1:-}
@@ -20,7 +45,6 @@ if [[ -n "$chrome_id" && ! "$chrome_id" =~ ^[a-p]{32}$ ]]; then
 fi
 
 source_dir=$(cd -- "$(dirname -- "$0")" && pwd)
-app_dir="$HOME/Library/Application Support/Downlink"
 build_dir=$(mktemp -d "${TMPDIR:-/tmp}/downlink-gmail.XXXXXX")
 trap 'rm -rf -- "$build_dir"' EXIT
 
@@ -28,7 +52,6 @@ xcrun swiftc -swift-version 5 -O -module-cache-path "$build_dir/cache" \
   "$source_dir/Helper.swift" "$source_dir/Loopback.swift" -o "$build_dir/gmail-helper"
 codesign --force --sign - --identifier io.downlink.gmail "$build_dir/gmail-helper"
 mkdir -p -- "$app_dir"
-helper="$app_dir/gmail-helper"
 if ! cmp -s -- "$build_dir/gmail-helper" "$helper"; then
   install -m 700 -- "$build_dir/gmail-helper" "$app_dir/gmail-helper.next"
   mv -f -- "$app_dir/gmail-helper.next" "$helper"
