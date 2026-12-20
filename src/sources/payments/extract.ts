@@ -44,13 +44,18 @@ const CURRENCY_LABEL = new RegExp(
   String.raw`(?:kwota(?: (?:płatności|należności|do zapłaty|brutto))?(?: w|[ \t]*[[(])|amount in|сумма в|waluta\s*:|currency\s*:|валюта\s*:)${amountGap}(${currencySuffix})(?!\p{L})`,
   'giu',
 );
-const LABELED_TOTAL = new RegExp(String.raw`(?:do zapłaty|amount due|balance due|к оплате)[ \t]*:?${amountGap}(${signedAmount})(?![\p{L}\d]|[.,/-]\d)`, 'giu');
+const BALANCE_LABEL = 'do zapłaty|amount due|balance due|total due|к оплате';
+const INVOICE_TOTAL_LABEL = 'kwota faktury|kwota brutto|invoice total|total invoice amount|invoice amount|сумма сч[её]та|итого по сч[её]ту';
+const PAYMENT_FEE = String.raw`(?:opłat[ayę] (?:manipulacyjn[aąe]|transakcyjn[aąe]|serwisow[aąe]|za (?:obsługę|płatność|przelew)(?: online)?|operatora płatności)|doliczan[aoeyą]+[ \t]+(?:jest[ \t]+)?opłat[ayę]|(?:payment(?:[- ]processing| gateway)?|card(?: processing)?|processing|service|convenience|handling) fee|комисси[яию] (?:плат[её]жного (?:сервиса|оператора)|за (?:оплату|перевод|обработку)))`;
+const FEE_BEFORE_AMOUNT = new RegExp(String.raw`${PAYMENT_FEE}(?:[ \t]+of)?[ \t:=(]*\n?[ \t]*$`, 'iu');
+const FEE_AFTER_AMOUNT = new RegExp(String.raw`^[ \t(,–—-]*${PAYMENT_FEE}(?!\p{L})`, 'iu');
 const INVOICE_TABLE_HEADER = /(?:^|\n)[^\S\n]*data wystawienia[^\S\n]*\n[^\S\n]*(?:data płatności|termin płatności)[^\S\n]*\n[^\S\n]*kwota[^\n]*\n/iu;
 const TABLE_ROW = /^[^\S\n]*[\p{L}\d/-]+\s*\n[^\S\n]*(\d{1,2}\.\d{1,2}\.\d{4})[^\S\n]*\n[^\S\n]*(\d{1,2}\.\d{1,2}\.\d{4})[^\S\n]*\n[^\S\n]*\d[\d .,  ]*[^\S\n]*(?:\n|$)/u;
 const CURRENCIES: Record<string, string> = { EURO: 'EUR', '€': 'EUR', '$': 'USD', '£': 'GBP', '₽': 'RUB' };
 
 interface Match<T> { value: T; start: number; end: number }
-export interface Money { amount: number; currency: string }
+type MoneyMatch = Match<Money> & { rank: number };
+export interface Money { amount: number; currency?: string }
 export interface PaymentCandidate {
   mail: PaymentMail;
   money?: Money;
@@ -90,18 +95,51 @@ function currencyCode(unit: string): string {
   return uppercase.startsWith('РУБ') ? 'RUB' : uppercase.startsWith('ZŁ') ? 'PLN' : CURRENCIES[uppercase] ?? uppercase;
 }
 
-function parseMoney(signed: string, currency: string): Money | undefined {
+function parseMoney(signed: string, currency?: string): Money | undefined {
   if (/^[-−]/.test(signed)) return undefined;
   const number = signed.replace(/[ \u00a0\u202f]/g, '');
   const decimal = /[.,](\d{1,2})$/.exec(number);
   const integer = number.slice(0, decimal?.index ?? number.length).replace(/[.,]/g, '');
   const amount = Number(integer + (decimal ? '.' + decimal[1] : ''));
   if (!Number.isFinite(amount) || amount <= 0 || amount > 999_999_999) return undefined;
-  return { amount, currency };
+  return currency ? { amount, currency } : { amount };
 }
 
 function moneyFromMatch(match: RegExpMatchArray): Money | undefined {
   return match[1] ? undefined : parseMoney(match[3] ?? match[4]!, currencyCode(match[2] ?? match[5]!));
+}
+
+function labeledAmountPattern(label: string): RegExp {
+  // Invoice templates often put a footnote marker after the label and the amount on the next line.
+  return new RegExp(
+    String.raw`(?<![\p{L}\d])(?:${label})(?![\p{L}\d])[ \t\u00a0*†¹²³]*[:=]?${amountGap}(?:(${currencyPrefix})${amountGap})?(${signedAmount})(?:${amountGap}(${currencySuffix})(?![\p{L}\p{N}]|[ \t]+\d)|(?![\p{L}\d]|[.,/-]\d))`,
+    'giu',
+  );
+}
+
+const LABELED_BALANCE = labeledAmountPattern(BALANCE_LABEL);
+const LABELED_INVOICE_TOTAL = labeledAmountPattern(INVOICE_TOTAL_LABEL);
+
+function findInvoiceAmount(text: string): MoneyMatch | undefined {
+  const currencies = new Set([...text.matchAll(CURRENCY_LABEL)].map((match) => currencyCode(match[1]!)));
+  const [currency] = currencies;
+  const readLabel = (pattern: RegExp, rank: number): MoneyMatch | undefined => {
+    const labeled = locate(text, pattern, (match) => {
+      const explicitUnit = match[1] ?? match[3];
+      if (!explicitUnit && currencies.size > 1) return undefined;
+      return parseMoney(match[2]!, explicitUnit ? currencyCode(explicitUnit) : currency);
+    })[0];
+    return labeled && { ...labeled, rank };
+  };
+  const labeled = readLabel(LABELED_BALANCE, 3) ?? readLabel(LABELED_INVOICE_TOTAL, 2);
+  if (labeled) return labeled;
+
+  const amounts = locate(text, AMOUNT, moneyFromMatch).filter(({ start, end }) =>
+    !FEE_BEFORE_AMOUNT.test(text.slice(Math.max(0, start - 100), start)) && !FEE_AFTER_AMOUNT.test(text.slice(end, end + 100)),
+  );
+  const hints = locate(text, AMOUNT_HINT, (match) => match[0]);
+  const direct = amounts.sort((a, b) => precedingHint(a, hints, 48) - precedingHint(b, hints, 48))[0];
+  return direct && { ...direct, rank: Number(Number.isFinite(precedingHint(direct, hints, 48))) };
 }
 
 function calendarDate(year: number, month: number, day: number): string | undefined {
@@ -178,14 +216,7 @@ function tableDeadline(text: string, cutoff: string): Match<string> | undefined 
 }
 
 function findFields(text: string, receivedDay: string, invoice: boolean, cutoff: string) {
-  const amounts = locate(text, AMOUNT, moneyFromMatch);
-  const amountHints = locate(text, AMOUNT_HINT, (match) => match[0]);
-  const directMoney = amounts.sort((a, b) => precedingHint(a, amountHints, 48) - precedingHint(b, amountHints, 48))[0];
-  const currencies = new Set([...text.matchAll(CURRENCY_LABEL)].map((match) => currencyCode(match[1]!)));
-  const [currency] = currencies;
-  const labelledTotal = currency && currencies.size === 1 && (!directMoney || !Number.isFinite(precedingHint(directMoney, amountHints, 48)))
-    ? locate(text, LABELED_TOTAL, (match) => parseMoney(match[1]!, currency))[0] : undefined;
-  const money = labelledTotal ?? directMoney;
+  const money = findInvoiceAmount(text);
   const dates = [
     ...locate(text, DATE, (match) => dateFromMatch(match, receivedDay)),
     ...locate(text, DATE_RANGE_END, (match) => calendarDate(Number(match[3]), Number(match[2]), Number(match[1]))),
@@ -223,14 +254,20 @@ export function collectPaymentCandidates(
     const invoice = invoiceSubject || (Boolean(mail.hasAttachments) && (INVOICE_TEXT.test(text) || INVOICE_TEXT.test(alternate)));
     const receivedDay = localDateKey(new Date(mail.received), zone);
     const primary = findFields(text, receivedDay, invoice, cutoff);
-    const fallback = alternate && (!primary.money || !primary.due) ? findFields(alternate, receivedDay, invoice, cutoff) : undefined;
-    const money = primary.money ?? fallback?.money;
+    const fallback = alternate && (!primary.money?.value.currency || primary.money.rank < 3 || !primary.due)
+      ? findFields(alternate, receivedDay, invoice, cutoff) : undefined;
+    const htmlMoney = fallback?.money;
+    const plainMoney = primary.money;
+    const useHtmlMoney = htmlMoney && (!plainMoney || htmlMoney.rank > plainMoney.rank
+      || (htmlMoney.rank === plainMoney.rank && htmlMoney.value.amount === plainMoney.value.amount
+        && !plainMoney.value.currency && Boolean(htmlMoney.value.currency)));
+    const money = useHtmlMoney ? htmlMoney : plainMoney;
     const due = primary.due ?? fallback?.due;
     const daysUntilDue = due ? daysUntil(due.value, now, zone) : undefined;
     if (daysUntilDue !== undefined && daysUntilDue < -overdueGraceDays) continue;
     const excerpt = [
-      matchingWindows(text, [primary.money, primary.due].filter((match) => match !== undefined)),
-      matchingWindows(alternate, [primary.money ? undefined : fallback?.money, primary.due ? undefined : fallback?.due]
+      matchingWindows(text, [useHtmlMoney ? undefined : plainMoney, primary.due].filter((match) => match !== undefined)),
+      matchingWindows(alternate, [useHtmlMoney ? htmlMoney : undefined, primary.due ? undefined : fallback?.due]
         .filter((match) => match !== undefined)),
     ].filter(Boolean).join(' … ');
     candidates.push({ mail, money: money?.value, dueDate: due?.value, daysUntilDue, excerpt });
