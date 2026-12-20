@@ -1,5 +1,11 @@
 import type { BriefBullet, BriefDocument, BriefItem } from './types';
 
+const MAX_SECTIONS = 6;
+const MAX_BULLETS = 6;
+const MAX_BULLET_LENGTH = 220;
+const MAX_HEADLINE_LENGTH = 300;
+const MAX_BULLET_ITEM_IDS = 3;
+
 /** JSON Schema the model must follow. Kept small on purpose: easy to render, hard to get wrong. */
 export const BRIEF_SCHEMA = {
   type: 'object',
@@ -8,11 +14,13 @@ export const BRIEF_SCHEMA = {
   properties: {
     headline: {
       type: 'string',
-      description: 'One or two sentences: the single most important thing about today.',
+      maxLength: MAX_HEADLINE_LENGTH,
+      description: `The single most important thing about today in one or two sentences, up to ${MAX_HEADLINE_LENGTH} characters.`,
     },
     sections: {
       type: 'array',
-      description: 'At most eight sections.',
+      maxItems: MAX_SECTIONS,
+      description: `At most ${MAX_SECTIONS} sections.`,
       items: {
         type: 'object',
         additionalProperties: false,
@@ -21,18 +29,24 @@ export const BRIEF_SCHEMA = {
           title: { type: 'string' },
           bullets: {
             type: 'array',
-            description: 'At most eight bullets.',
+            maxItems: MAX_BULLETS,
+            description: `At most ${MAX_BULLETS} bullets.`,
             items: {
               type: 'object',
               additionalProperties: false,
               required: ['text', 'priority'],
               properties: {
-                text: { type: 'string' },
+                text: {
+                  type: 'string',
+                  maxLength: MAX_BULLET_LENGTH,
+                  description: `One short sentence, up to ${MAX_BULLET_LENGTH} characters.`,
+                },
                 priority: { type: 'string', enum: ['high', 'normal', 'low'] },
                 itemIds: {
                   type: 'array',
+                  maxItems: MAX_BULLET_ITEM_IDS,
                   items: { type: 'string' },
-                  description: 'Ids of the input items this bullet is based on.',
+                  description: `Up to ${MAX_BULLET_ITEM_IDS} input item ids that support this bullet.`,
                 },
               },
             },
@@ -59,10 +73,12 @@ export function buildSystemPrompt(language: string): string {
     '- Lead with what needs action or attention today. Skip filler and greetings.',
     '- Be concrete: times in 24h local time, names, numbers. No speculation beyond the data.',
     '- Group related things into a few sections with short titles. Omit empty sections.',
+    `- Use at most ${MAX_SECTIONS} sections and ${MAX_BULLETS} bullets per section. Each bullet is one short sentence. Combine or omit lower-priority details.`,
+    '- Keep the whole brief under roughly 2,000 output tokens and use fewer when possible.',
     '- Mark as "high" only what is time-critical today or clearly important.',
     '- Items titled like "[event 2]" are redacted on purpose: refer to them by time only, never guess their content.',
     '- If nothing notable happened in a group, say so in one short bullet or leave the group out.',
-    '- Reference the input item ids each bullet is based on in itemIds.',
+    `- Reference up to ${MAX_BULLET_ITEM_IDS} input item ids per bullet in itemIds.`,
   ].join('\n');
 }
 
@@ -111,24 +127,28 @@ export function parseBriefDocument(data: unknown): BriefDocument {
   if (typeof d.headline !== 'string') throw new Error('Model answer has no headline');
   if (!Array.isArray(d.sections)) throw new Error('Model answer has no sections');
   return {
-    headline: d.headline,
+    headline: limitText(d.headline, MAX_HEADLINE_LENGTH),
     sections: d.sections
       .filter((s): s is Record<string, unknown> => !!s && typeof s === 'object')
       .map((s) => ({
         title: String(s.title ?? ''),
         bullets: (Array.isArray(s.bullets) ? s.bullets : [])
           .filter((b): b is Record<string, unknown> => !!b && typeof b === 'object' && typeof b.text === 'string')
-          .slice(0, 8)
+          .slice(0, MAX_BULLETS)
           .map((b): BriefBullet => {
             const bullet: BriefBullet = {
-              text: b.text as string,
+              text: limitText(b.text as string, MAX_BULLET_LENGTH),
               priority: b.priority === 'high' || b.priority === 'low' ? b.priority : 'normal',
             };
-            if (Array.isArray(b.itemIds)) bullet.itemIds = b.itemIds.map(String);
+            if (Array.isArray(b.itemIds)) bullet.itemIds = b.itemIds.slice(0, MAX_BULLET_ITEM_IDS).map(String);
             return bullet;
           }),
       }))
       .filter((s) => s.bullets.length > 0)
-      .slice(0, 8),
+      .slice(0, MAX_SECTIONS),
   };
+}
+
+function limitText(text: string, limit: number): string {
+  return text.length <= limit ? text : Array.from(text).slice(0, limit).join('');
 }

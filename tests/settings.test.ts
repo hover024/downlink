@@ -2,6 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { defaultSettings, lastScheduledAt, nextBriefAt, normalizeSettings, updateModelDestination } from '../src/core/settings';
 import { modelDestination, webHostPermission } from '../src/core/host-permissions';
 
+it('uses 8000 tokens for old settings and preserves valid limits', () => {
+  expect(normalizeSettings({ language: 'ru' })).toMatchObject({ language: 'ru', briefMaxTokens: 8_000 });
+  for (const briefMaxTokens of [1_000, 5_250, 16_000]) {
+    expect(normalizeSettings({ briefMaxTokens }).briefMaxTokens).toBe(briefMaxTokens);
+  }
+  for (const briefMaxTokens of [999, 16_001, 2_500.5, '2000', NaN]) {
+    expect(normalizeSettings({ briefMaxTokens }).briefMaxTokens).toBe(8_000);
+  }
+});
+
 describe('local brief schedule in Warsaw', () => {
   it('keeps 07:30 across spring and autumn clock changes', () => {
     expect(nextBriefAt('07:30', new Date('2026-03-28T07:30:00+01:00')).toISOString()).toBe('2026-03-29T05:30:00.000Z');

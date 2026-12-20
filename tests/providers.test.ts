@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import { parseBriefDocument } from '../src/core/prompt';
+import { OutputTruncatedError } from '../src/core/output-truncated-error';
+import { BRIEF_SCHEMA, parseBriefDocument } from '../src/core/prompt';
 import { anthropicProvider } from '../src/providers/anthropic';
-import { extractJson } from '../src/providers/openai-compatible';
+import { extractJson, openAICompatibleProvider } from '../src/providers/openai-compatible';
 
 const req = { system: 'sys', prompt: 'hi', schema: { type: 'object', additionalProperties: false }, maxTokens: 100 };
 const config = { id: 'anthropic', apiKey: 'fixture-key', model: 'claude-sonnet-5-5' };
@@ -33,6 +34,32 @@ describe('anthropic provider', () => {
       'Anthropic API 401: invalid x-api-key',
     );
   });
+
+  it('keeps descriptions while removing unsupported size constraints from the native schema', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(async () =>
+      Response.json({ content: [{ type: 'text', text: '{"headline":"OK","sections":[]}' }] }),
+    );
+    await anthropicProvider.generate({ ...req, schema: BRIEF_SCHEMA }, config, fetch);
+    const schema = JSON.parse(fetch.mock.calls[0]?.[1]?.body as string).output_config.format.schema;
+    expect(schema.properties.headline.description).toContain('300');
+    expect(schema.properties.sections.description).toContain('6');
+    expect(JSON.stringify(schema)).not.toMatch(/"max(Items|Length)":/);
+    expect(BRIEF_SCHEMA.properties.headline.maxLength).toBe(300);
+  });
+
+  it('reports truncation for an Anthropic-compatible gateway even with a tool block', async () => {
+    const fetch: typeof globalThis.fetch = async () => Response.json({
+      stop_reason: 'max_tokens', content: [{ type: 'tool_use', name: 'write_brief', input: {} }],
+    });
+    await expect(anthropicProvider.generate(req, { ...config, baseUrl: 'https://models.example' }, fetch))
+      .rejects.toBeInstanceOf(OutputTruncatedError);
+  });
+});
+
+it.each(['{', null])('reports OpenAI-compatible length truncation before parsing %s', async (content) => {
+  const fetch: typeof globalThis.fetch = async () => Response.json({ choices: [{ finish_reason: 'length', message: { content } }] });
+  await expect(openAICompatibleProvider.generate(req, { id: 'openai-compatible', model: 'fixture', apiKey: '' }, fetch))
+    .rejects.toBeInstanceOf(OutputTruncatedError);
 });
 
 describe('parsing', () => {
@@ -49,5 +76,17 @@ describe('parsing', () => {
       ],
     });
     expect(doc.sections).toEqual([{ title: 'A', bullets: [{ text: 'x', priority: 'normal' }] }]);
+  });
+
+  it('enforces the size limits on responses from providers that ignore the schema', () => {
+    const bullet = { text: 'я'.repeat(250), priority: 'normal', itemIds: ['a', 'b', 'c', 'd'] };
+    const doc = parseBriefDocument({
+      headline: '🗓'.repeat(350),
+      sections: Array.from({ length: 7 }, () => ({ title: 'Calendar', bullets: Array(7).fill(bullet) })),
+    });
+    expect(Array.from(doc.headline)).toHaveLength(300);
+    expect(doc.sections).toHaveLength(6);
+    expect(doc.sections[0]?.bullets).toHaveLength(6);
+    expect(doc.sections[0]?.bullets[0]).toMatchObject({ text: 'я'.repeat(220), itemIds: ['a', 'b', 'c'] });
   });
 });

@@ -134,7 +134,8 @@ export async function savePreferences(preferences: Omit<Settings, 'accounts' | '
     if (!next.sources.some((source) => source.sourceId === GITHUB_SOURCE_ID && source.enabled)) {
       await browser.storage.local.set({ githubReviews: null });
     }
-    const briefInputs = ({ sources, provider, language, persona, modelConsent }: Settings) => [sources, provider, language, persona, modelConsent];
+    const briefInputs = ({ sources, provider, language, persona, modelConsent, briefMaxTokens }: Settings) =>
+      [sources, provider, language, persona, modelConsent, briefMaxTokens];
     await updateSettings({ settings: next }, JSON.stringify(briefInputs(next)) !== JSON.stringify(briefInputs(settings)));
     return next.revision;
   });
