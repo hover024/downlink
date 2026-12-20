@@ -1,3 +1,4 @@
+import { STORE_BUILD } from '../../core/store-build';
 import { UiLanguage, useText } from '../../i18n/language';
 import { LANGUAGES } from '../../i18n/languages';
 import { textFor } from '../../i18n/text';
@@ -242,7 +243,7 @@ export function Options() {
       });
       const origins = requirements.flatMap(({ origins }) => origins);
       if (needsModel) origins.push(modelHostPermission(settings.provider));
-      if (settings.dailyBackground) origins.push(...BACKGROUND_ORIGINS);
+      if (!STORE_BUILD && settings.dailyBackground) origins.push(...BACKGROUND_ORIGINS);
       const data = [
         ...requirements.flatMap(({ data }) => data),
         ...(needsModel ? modelData(settings, sources) : []),
@@ -277,7 +278,7 @@ export function Options() {
 
       <nav className="settings-nav" aria-label={t('Settings sections')}>
         <a href="#sources">{t('Sources')}</a><a href="#brief">{t('Brief')}</a>
-        <a href="#ai">{t('AI summaries (optional)')}</a><a href="#fitness">{t('Fitness')}</a>
+        <a href="#ai">{t('AI summaries (optional)')}</a>{!STORE_BUILD && <a href="#fitness">{t('Fitness')}</a>}
       </nav>
       {!settings.sources.length && (
         <section>
@@ -292,7 +293,7 @@ export function Options() {
         accounts={settings.accounts}
         instances={settings.sources}
         clientId={settings.oauth.microsoftClientId ?? ''}
-        onAddSource={(source, config) => update({ sources: [...settings.sources, createSource(source, config)] })}
+        onAddSource={(source, config, enabled) => update({ sources: [...settings.sources, createSource(source, config, enabled)] })}
         onAddMicrosoft={(accountId, selected) => {
           update({ sources: addAccountSources(settings.sources, 'microsoft', accountId, selected) });
         }}
@@ -340,11 +341,11 @@ export function Options() {
             onChange={(e) => update({ openBriefOnSchedule: e.target.checked })} />
           <span>{t("Open the brief at this time while the browser is running.")}</span>
         </label>
-        <label className="consent">
+        {!STORE_BUILD && <label className="consent">
           <input type="checkbox" checked={settings.dailyBackground}
             onChange={(e) => update({ dailyBackground: e.target.checked })} />
           <span>{t("Find a new background on Wikimedia Commons each day.")}</span>
-        </label>
+        </label>}
         <label className="field">
           <span className="label">{t("About you")}</span>
           <textarea
@@ -422,8 +423,8 @@ export function Options() {
         </div>
       </section>
 
-      <FitnessSettings dataPermissions={dataPermissions} lookbackDays={settings.garminLookbackDays}
-        onChangeLookback={(garminLookbackDays) => update({ garminLookbackDays })} />
+      {!STORE_BUILD && <FitnessSettings dataPermissions={dataPermissions} lookbackDays={settings.garminLookbackDays}
+        onChangeLookback={(garminLookbackDays) => update({ garminLookbackDays })} />}
 
       <div className="savebar">
         <button className="primary" disabled={saving} onClick={() => void onSave(false)}>{t("Save")}</button>

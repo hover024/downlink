@@ -115,6 +115,10 @@ export const russian = {
     'Чтобы включить платежи в сводку модели, выберите «Отправлять модели». Она получит тему, отправителя, данные платежа и короткие фрагменты письма. Чтобы оставить список локальным, выберите «Хранить локально».',
   'Select a personal mailbox. Downlink reads matching messages and shares excerpts and payment fields only when permitted.':
     'Выберите личную почту. Downlink читает найденные письма и отправляет модели фрагменты и данные платежа только при наличии разрешения.',
+  'Experimental': 'Экспериментально',
+  'Bills, deadlines and payment reminders from Outlook.': 'Счета, сроки и напоминания об оплате из Outlook.',
+  'Select a connected Microsoft 365 account.': 'Выберите подключённый аккаунт Microsoft 365.',
+  'Connect Microsoft 365 to add a payment source.': 'Подключите Microsoft 365, чтобы добавить источник платежей.',
   'Connect Gmail or Microsoft 365 to add a payment source.': 'Подключите Gmail или Microsoft 365, чтобы добавить источник платежей.',
   'Add source': 'Добавить источник',
   '{name} added. Choose Save to enable it.': 'Источник «{name}» добавлен. Нажмите «Сохранить», чтобы включить его.',

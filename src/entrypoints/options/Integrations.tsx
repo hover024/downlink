@@ -1,3 +1,4 @@
+import { STORE_BUILD } from '../../core/store-build';
 import { useText } from '../../i18n/language';
 import { useEffect, useId, useRef, useState } from 'react';
 import { browser } from 'wxt/browser';
@@ -19,7 +20,7 @@ interface Props {
   accounts: Account[];
   instances: SourceInstance[];
   clientId: string;
-  onAddSource: <C extends SourceConfig>(source: Source<C>, config?: SourceConfig) => void;
+  onAddSource: <C extends SourceConfig>(source: Source<C>, config?: SourceConfig, enabled?: boolean) => void;
   onAddMicrosoft: (accountId: string, selected: string[]) => void;
   onAddGoogle: (accountId: string) => void;
 }
@@ -65,19 +66,19 @@ export function Integrations({ dataPermissions, accounts, instances, clientId, o
   const title = useId();
   const redirect = browser.identity.getRedirectURL();
   const microsoftAccounts = accounts.filter((account) => account.provider === 'microsoft');
-  const gmail = accounts.find((account) => account.provider === 'google');
+  const gmail = STORE_BUILD ? undefined : accounts.find((account) => account.provider === 'google');
   const gmailNeedsReconnect = gmail !== undefined && reconnect.includes(gmail.accountId);
   const googleAdded = gmail !== undefined && getAccountServices(instances, 'google', gmail.accountId).every(({ added }) => added);
   const connected = microsoftAccounts.filter((account) => !reconnect.includes(account.accountId));
   const selectedAccount = connected.find((account) => account.accountId === selectedAccountId);
   const services = selectedAccount ? getAccountServices(instances, 'microsoft', selectedAccount.accountId) : [];
   const toAdd = services.filter(({ id, added }) => !added && !unselected.includes(id)).map(({ id }) => id);
-  const paymentAccounts = accounts.filter(({ accountId }) => !reconnect.includes(accountId)
+  const paymentAccounts = accounts.filter(({ accountId, provider }) => (!STORE_BUILD || provider === 'microsoft') && !reconnect.includes(accountId)
     && !instances.some((instance) => instance.sourceId === paymentsDueSource.id && instance.config.account === accountId));
 
   useEffect(() => {
     void loadReconnectAccounts().then(setReconnect);
-    void browser.runtime.getPlatformInfo().then(({ os }) => setMac(os === 'mac'));
+    if (!STORE_BUILD) void browser.runtime.getPlatformInfo().then(({ os }) => setMac(os === 'mac'));
     return onKeyChange<string[]>('oauthReconnect', (ids) => setReconnect(ids ?? []));
   }, []);
 
@@ -182,7 +183,7 @@ export function Integrations({ dataPermissions, accounts, instances, clientId, o
           </div>
         );
       })}
-      {gmail && (
+      {!STORE_BUILD && gmail && (
         <div className="source account-row">
           <div className="account-details">
             <strong>{gmail.label}</strong>
@@ -213,11 +214,11 @@ export function Integrations({ dataPermissions, accounts, instances, clientId, o
               <strong>Microsoft 365</strong>
               <span>{t("Teams chats, Outlook Inbox and Outlook Calendar")}</span>
             </button>
-            <button className="integration-option" onClick={() => setStep('gmail')} disabled={!mac}>
+            {!STORE_BUILD && <button className="integration-option" onClick={() => setStep('gmail')} disabled={!mac}>
               <strong>Google</strong>
               <span>{t(mac ? 'Gmail Inbox for the last seven days and today’s Google Calendar' : 'Requires the macOS helper')}</span>
-            </button>
-            {!mac && <div className="small"><GmailSetupLink /></div>}
+            </button>}
+            {!STORE_BUILD && !mac && <div className="small"><GmailSetupLink /></div>}
             <button className="integration-option" onClick={() => setStep('github')}>
               <strong>GitHub</strong>
               <span>{t(githubNotificationsSource.description)}</span>
@@ -226,7 +227,7 @@ export function Integrations({ dataPermissions, accounts, instances, clientId, o
               chooseAccount(paymentAccounts[0]?.accountId ?? '');
               setStep('payments');
             }}>
-              <strong>{t(paymentsDueSource.name)}</strong>
+              <strong>{t(paymentsDueSource.name)} {STORE_BUILD && <span className="tag">{t('Experimental')}</span>}</strong>
               <span>{t(paymentsDueSource.description)}</span>
             </button>
             {standaloneSources.map((source) => (
@@ -267,10 +268,10 @@ export function Integrations({ dataPermissions, accounts, instances, clientId, o
                   ))}
                 </select>
               </label>
-            ) : <p className="small muted">{t("Connect Gmail or Microsoft 365 to add a payment source.")}</p>}
+            ) : <p className="small muted">{t(STORE_BUILD ? "Connect Microsoft 365 to add a payment source." : "Connect Gmail or Microsoft 365 to add a payment source.")}</p>}
             <div className="account-actions">
               <button className="primary" disabled={!paymentAccounts.some(({ accountId }) => accountId === selectedAccountId)} onClick={() => {
-                onAddSource(paymentsDueSource, { account: selectedAccountId });
+                onAddSource(paymentsDueSource, { account: selectedAccountId }, !STORE_BUILD);
                 finish(t('{name} added. Choose Save to enable it.', { name: t(paymentsDueSource.name) }));
               }}>{t("Add source")}</button>
               <button onClick={() => setStep('catalogue')}>{t("Back")}</button>
@@ -278,7 +279,7 @@ export function Integrations({ dataPermissions, accounts, instances, clientId, o
           </>
         )}
 
-        {step === 'gmail' && (
+        {!STORE_BUILD && step === 'gmail' && (
           <>
             {gmail && <p>{gmail.label}</p>}
             <p>{t("Connect one account to read Gmail Inbox messages from the last seven days and today’s events from your primary Google Calendar. Requires the macOS helper.")}</p>

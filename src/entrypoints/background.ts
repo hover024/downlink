@@ -1,3 +1,4 @@
+import { STORE_BUILD } from '../core/store-build';
 import { browser } from 'wxt/browser';
 import { defineBackground } from 'wxt/utils/define-background';
 import { nextRefresh, shouldCatchUp } from '../core/brief-refresh';
@@ -47,8 +48,12 @@ async function openBrief() {
 async function openScheduledBrief() {
   const settings = await loadSettings();
   if (!settings.openBriefOnSchedule) return;
-  const [garmin, strava] = await Promise.all([readFitnessCard(GARMIN_CARD), readFitnessCard(STRAVA_CARD)]);
-  if (settings.sources.some((source) => source.enabled) || garmin || strava) await openBrief();
+  if (settings.sources.some((source) => source.enabled && sources[source.sourceId])) {
+    await openBrief();
+  } else if (!STORE_BUILD) {
+    const cards = await Promise.all([readFitnessCard(GARMIN_CARD), readFitnessCard(STRAVA_CARD)]);
+    if (cards.some(Boolean)) await openBrief();
+  }
 }
 
 async function schedule() {
@@ -80,7 +85,8 @@ async function runGeneration(revision: number): Promise<BriefGenerationFeedback>
     const sourceIds = new Set(settings.sources.filter(({ enabled }) => enabled).map(({ sourceId }) => sourceId));
     const localStates = new Map(await Promise.all([...sourceIds].map(async (id) =>
       [id, await sources[id]?.loadLocalState?.()] as const)));
-    const { transientFailure, modelRequest, ...brief } = await runPipeline(settings, {
+    const generationSettings = STORE_BUILD ? { ...settings, dailyBackground: false } : settings;
+    const { transientFailure, modelRequest, ...brief } = await runPipeline(generationSettings, {
       sources,
       providers,
       fetch: readOnlyFetch((input, init) => fetch(input, init)),
@@ -150,17 +156,15 @@ export default defineBackground(() => {
 
   browser.runtime.onStartup.addListener(async () => {
     await schedule();
-    await Promise.all([catchUp(), refreshGarmin(true)]);
+    await Promise.all([catchUp(), STORE_BUILD ? undefined : refreshGarmin(true)]);
   });
 
   browser.alarms.onAlarm.addListener(async (alarm) => {
-    if (alarm.name === ALARM) await Promise.all([schedule(), catchUp(), refreshGarmin(), openScheduledBrief()]);
+    if (alarm.name === ALARM) await Promise.all([schedule(), catchUp(), STORE_BUILD ? undefined : refreshGarmin(), openScheduledBrief()]);
     else if (alarm.name === RETRY_ALARM) await catchUp();
   });
-  const handlers: MessageHandlers = {
+  const handlers: Partial<MessageHandlers> = {
     refresh: generate,
-    'daily-background': ({ change }) => (generation?.result.catch(() => undefined) ?? Promise.resolve())
-      .then(() => dailyBackground(change)),
     'check-reviews': checkGithubReviews,
     'set-payment-paid': ({ key, paid }) => setPaymentPaid(key, paid),
     'save-settings': async ({ settings }) => {
@@ -169,17 +173,21 @@ export default defineBackground(() => {
       return revision;
     },
     'connect-microsoft': ({ clientId, accountId }) => requireDataPermissions(accountData).then(() => connectMicrosoft(clientId, accountId)),
-    'connect-google': ({ accountId }) => requireDataPermissions(accountData).then(() => connectGoogle(accountId)),
     'disconnect-account': ({ accountId }) => disconnectAccount(accountId),
-    'garmin-connect': ({ apiKey, device }) => connectGarmin(apiKey, device),
-    'garmin-disconnect': disconnectGarmin,
-    'garmin-refresh': () => refreshGarmin(),
     'github-status': executeGithubCommand,
     'github-start': executeGithubCommand,
     'github-poll': executeGithubCommand,
     'github-cancel': executeGithubCommand,
     'github-disconnect': executeGithubCommand,
   };
+  if (!STORE_BUILD) {
+    handlers['daily-background'] = ({ change }) => (generation?.result.catch(() => undefined) ?? Promise.resolve())
+      .then(() => dailyBackground(change));
+    handlers['connect-google'] = ({ accountId }) => requireDataPermissions(accountData).then(() => connectGoogle(accountId));
+    handlers['garmin-connect'] = ({ apiKey, device }) => connectGarmin(apiKey, device);
+    handlers['garmin-disconnect'] = disconnectGarmin;
+    handlers['garmin-refresh'] = () => refreshGarmin();
+  }
   browser.runtime.onMessage.addListener(messageListener(handlers));
 
   // The worker can be unloaded while a run is in progress.

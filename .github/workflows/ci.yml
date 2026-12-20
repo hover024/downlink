@@ -18,10 +18,13 @@ jobs:
       - run: npm test
       - run: npm run zip
       - run: npm run zip:firefox
+      - run: npm run zip:store
+      - run: npm run zip:store:firefox
+      - run: npm run check:store
       - uses: actions/upload-artifact@v4
         with:
           name: store-packages
-          path: .output/downlink-*.zip
+          path: .output-store/downlink-*.zip
           include-hidden-files: true
           if-no-files-found: error
 

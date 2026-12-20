@@ -1,3 +1,4 @@
+import { STORE_BUILD } from '../core/store-build';
 import { githubNotificationsSource } from './github-notifications';
 import { gmailSource } from './gmail';
 import { googleCalendarSource } from './google-calendar';
@@ -24,8 +25,7 @@ export const sources: Record<string, SourceIntegration<any>> = Object.assign(Obj
   [m365CalendarSource.id]: m365CalendarSource,
   [m365MailSource.id]: m365MailSource,
   [teamsChatsSource.id]: teamsChatsSource,
-  [gmailSource.id]: gmailSource,
-  [googleCalendarSource.id]: googleCalendarSource,
+  ...(STORE_BUILD ? {} : { [gmailSource.id]: gmailSource, [googleCalendarSource.id]: googleCalendarSource }),
   [githubNotificationsSource.id]: githubNotificationsSource,
   [paymentsDueSource.id]: paymentsDueSource,
 } satisfies Record<string, SourceIntegration<any>>);

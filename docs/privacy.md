@@ -24,7 +24,13 @@ The extension stores its settings, latest brief and collected items, model key, 
 
 For each source, choose **Send to the model** to share its collected data, **Send times only** to share item types, timing and temporary reference IDs, or **Keep local** to exclude that source from the model call. You can turn off model sharing for all sources from Settings. For cloud models, select sources and a provider whose policies allow processing that information for your brief.
 
-The model key and sharing approval are bound to the selected provider and API address. After changing either, enter the key for the new destination and turn on sharing there if you want AI summaries. Older settings saved before this binding also require re-entry and fresh approval.
+The model key and sharing approval are bound to the selected provider and API address. After changing either, enter the key for the new destination and turn on sharing there if you want AI summaries. Migration keeps the saved key. If the saved settings cannot confirm its destination, generation asks you to approve the address before it sends a request.
+
+## Chrome Web Store Limited Use
+
+Downlink uses information from Google APIs in accordance with the Chrome Web Store User Data Policy and its Limited Use requirements. The store package excludes the Google native-helper integration. The separately built macOS helper requests readonly Google access for your brief. Downlink does not sell Google data, use it for ads, or give the maintainer access to it. Source settings and an explicit model-sharing choice control whether content is sent to your selected endpoint. [Limited Use policy](https://developer.chrome.com/docs/webstore/program-policies/limited-use).
+
+To host this policy on GitHub Pages, copy it into a Pages site as `privacy.md` with front matter and update any relative links. Publish the site from its Pages source and verify the resulting public URL without signing in. Use that URL in the store dashboards and link to it from the project home page. [Publishing source for GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site).
 
 ## Change or remove access
 

@@ -1,3 +1,4 @@
+import { STORE_BUILD } from '../../core/store-build';
 import { UiLanguage } from '../../i18n/language';
 import { textFor } from '../../i18n/text';
 import { backgroundTheme } from '../../core/background-theme';
@@ -81,15 +82,15 @@ export function BriefView({
     return Number.isFinite(date.getTime()) ? clock.time(date) : '—';
   };
   const day = localDateKey(now, zone);
-  const photoTheme = backgroundTheme(brief, day, zone);
+  const photoTheme = STORE_BUILD ? undefined : backgroundTheme(brief, day, zone);
   const garmin = useFitnessCard(GARMIN_CARD);
   const strava = useFitnessCard(STRAVA_CARD);
   const [background, setBackground] = useState<BackgroundResult>({});
   const [changingPhoto, setChangingPhoto] = useState(false);
-  const photo = demo ? demoBackground : dailyBackground ? background.photo : undefined;
+  const photo = demo ? demoBackground : !STORE_BUILD && dailyBackground ? background.photo : undefined;
 
   useEffect(() => {
-    if (!dailyBackground || demo) return;
+    if (STORE_BUILD || !dailyBackground || demo) return;
     let active = true;
     void send({ type: 'daily-background', change: false }).then(
       (result) => { if (active) setBackground(result); },
@@ -120,7 +121,7 @@ export function BriefView({
   const errors = [...new Map([...(brief?.errors ?? []), ...(refresh?.errors ?? [])]
     .map((error) => [error.instanceId, error])).values()];
   const warnings = demo ? [] : [...new Set([
-    ...(dailyBackground && background.error ? [t(background.error)] : []),
+    ...(!STORE_BUILD && dailyBackground && background.error ? [t(background.error)] : []),
     ...reconnectAccounts.map((account) => t('Reconnect {name}.', { name: account.label })),
     ...(refreshError ? [t(refreshError)] : []),
     ...(refreshFailed ? [t(usingLastBrief ? 'Showing the last successful brief. The latest refresh failed.' : 'The brief could not be refreshed.')] : []),
@@ -151,7 +152,7 @@ export function BriefView({
       {reviews && <div className="small muted">{t('Checked at {time}', { time: time(reviews.checkedAt) })}</div>}
     </section>
   ) : null;
-  const fitnessPanel = demo || garmin || strava
+  const fitnessPanel = !STORE_BUILD && (demo || garmin || strava)
     ? <FitnessPanel garmin={demo ? sampleGarmin(now, zone) : garmin} strava={demo ? undefined : strava}
         now={now} zone={zone} language={language} lookback={garminLookback} demo={demo} />
     : null;
@@ -180,7 +181,7 @@ export function BriefView({
               {checkingReviews ? t('Checking reviews…') : t('Check for reviews')}
             </button>
           )}
-          {!demo && dailyBackground && (
+          {!STORE_BUILD && !demo && dailyBackground && (
             <button disabled={changingPhoto} onClick={() => void changePhoto()}>
               {changingPhoto ? t('Finding photo…') : t('Change photo')}
             </button>

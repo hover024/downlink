@@ -9,12 +9,12 @@ export const standaloneSources = Object.values(sources).filter(
   (source) => !source.requiresConnection && !source.settings.some((field) => field.type === 'account'),
 );
 
-export function createSource<C extends SourceConfig>(source: Source<C>, config: SourceConfig = {}): SourceInstance {
+export function createSource<C extends SourceConfig>(source: Source<C>, config: SourceConfig = {}, enabled = true): SourceInstance {
   return {
     instanceId: crypto.randomUUID(),
     sourceId: source.id,
     label: source.name,
-    enabled: true,
+    enabled,
     privacy: source.defaultPrivacy,
     config: { ...source.defaultConfig, ...config },
   };

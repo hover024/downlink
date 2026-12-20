@@ -1,3 +1,4 @@
+import { STORE_BUILD } from '../core/store-build';
 import { paidPaymentsRevision, paidPaymentsSnapshot } from '../lib/payments/storage';
 import { PAYMENTS_DUE_SOURCE_ID, paymentItemKey } from './payments/items';
 import type { BriefItem, SourceConfig } from '../core/types';
@@ -47,13 +48,13 @@ export const paymentsDueSource: SourceIntegration<PaymentConfig> = {
     };
   },
   name: 'Payments due',
-  description: 'Bills, deadlines and payment reminders from Gmail or Outlook.',
+  description: STORE_BUILD ? 'Bills, deadlines and payment reminders from Outlook.' : 'Bills, deadlines and payment reminders from Gmail or Outlook.',
   requiresConnection: true,
   defaultPrivacy: 'redacted',
   dataPermissions: { collect: [], modelWhenFull: ['personalCommunications', 'financialAndPaymentInfo'] },
   defaultConfig: defaults,
   settings: [
-    { key: 'account', label: 'Account', type: 'account', provider: ['google', 'microsoft'] },
+    { key: 'account', label: 'Account', type: 'account', provider: STORE_BUILD ? 'microsoft' : ['google', 'microsoft'] },
     { key: 'lookbackDays', label: 'Search days', type: 'number', min: 1, max: MAX_LOOKBACK, step: 1 },
     { key: 'maxMessages', label: 'Maximum messages', type: 'number', min: 1, max: MAX_MESSAGES, step: 1 },
     { key: 'overdueGraceDays', label: 'Days after the due date', type: 'number', min: 0, max: MAX_GRACE, step: 1 },
@@ -61,13 +62,15 @@ export const paymentsDueSource: SourceIntegration<PaymentConfig> = {
   ],
   requiredOrigins(config, accounts) {
     const provider = accounts?.find(({ accountId }) => accountId === config.account)?.provider;
-    if (provider === 'google') return [GMAIL_ORIGIN + '/*'];
+    if (!STORE_BUILD && provider === 'google') return [GMAIL_ORIGIN + '/*'];
     if (provider === 'microsoft') return [GRAPH_ORIGIN + '/*'];
     return [];
   },
   async collect(config, ctx) {
     const account = ctx.accounts?.find(({ accountId }) => accountId === config.account);
-    if (!account) throw new Error('Select a connected Gmail or Microsoft 365 account.');
+    if (!account || (STORE_BUILD && account.provider !== 'microsoft')) {
+      throw new Error(STORE_BUILD ? 'Select a connected Microsoft 365 account.' : 'Select a connected Gmail or Microsoft 365 account.');
+    }
     const limit = setting(config.maxMessages, defaults.maxMessages, 1, MAX_MESSAGES);
     const days = setting(config.lookbackDays, defaults.lookbackDays, 1, MAX_LOOKBACK);
     const grace = setting(config.overdueGraceDays, defaults.overdueGraceDays, 0, MAX_GRACE);
@@ -75,7 +78,7 @@ export const paymentsDueSource: SourceIntegration<PaymentConfig> = {
     if (!keywords.length) return [];
     const terms = paymentSearchTerms(keywords);
 
-    const messages = account.provider === 'google'
+    const messages = !STORE_BUILD && account.provider === 'google'
       ? await readGmailPayments(ctx, account, days, limit, terms)
       : await readGraphPayments(ctx, account.accountId, days, limit, terms);
     const candidates = collectPaymentCandidates(messages, keywords, ctx.now, ctx.timeZone, grace);

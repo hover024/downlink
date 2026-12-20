@@ -1,3 +1,4 @@
+import { STORE_BUILD } from '../../core/store-build';
 import { browser } from 'wxt/browser';
 import { normalizeSettings } from '../../core/settings';
 import { connectGmail, disconnectGmail, GmailHelperError, gmailAccessToken } from './google-local';
@@ -79,7 +80,7 @@ export function connectGoogle(accountId?: string): Promise<string> {
 export async function disconnectAccount(accountId: string): Promise<void> {
   await writeStorage(async () => {
     const { settings, tokens, reconnect } = await loadAccountState();
-    if (settings.accounts.some((account) => account.accountId === accountId && account.provider === 'google')) {
+    if (!STORE_BUILD && settings.accounts.some((account) => account.accountId === accountId && account.provider === 'google')) {
       if (googleConnection) throw new Error('Finish Gmail sign-in before disconnecting.');
       await disconnectGmail(accountId);
     }
@@ -98,7 +99,7 @@ const EXPIRY_MARGIN_MS = 60_000;
 export async function getAccessToken(accountId: string, rejectedToken?: string): Promise<string> {
   const { settings, tokens, reconnect } = await loadAccountState();
   const account = settings.accounts.find((entry) => entry.accountId === accountId);
-  if (account?.provider === 'google') {
+  if (!STORE_BUILD && account?.provider === 'google') {
     if (reconnect.has(accountId)) throw new Error('Reconnect Gmail in Downlink Settings.');
     const pending = googleRenewals.get(accountId);
     if (pending) return pending;
