@@ -1,17 +1,19 @@
+import { useText } from '../../i18n/language';
 import { useState } from 'react';
 import { usePaidPayments } from '../../lib/payments/use-paid-payments';
 
 export function PaidPaymentsSettings() {
+  const t = useText();
   const { entries, setPaid } = usePaidPayments();
   const [pending, setPending] = useState('');
   const [error, setError] = useState('');
 
   return (
     <details className="payment-history">
-      <summary>Показать скрытые ({entries.length})</summary>
-      {entries.length === 0 ? <p className="small muted">Скрытых платежей пока нет.</p> : (
+      <summary>{t('Show hidden payments ({count})', { count: entries.length })}</summary>
+      {entries.length === 0 ? <p className="small muted">{t("There are no hidden payments.")}</p> : (
         <>
-          <p className="small muted">Возвращённые позиции появятся при обновлении сводки, если всё ещё подходят под условия поиска.</p>
+          <p className="small muted">{t("Restored payments appear after the next refresh if they still match.")}</p>
           <ul>
             {entries.map((entry) => (
               <li key={entry.key}>
@@ -19,15 +21,15 @@ export function PaidPaymentsSettings() {
                 <button disabled={Boolean(pending)} onClick={() => {
                   setPending(entry.key);
                   setError('');
-                  void setPaid(entry.key, false).catch((e: unknown) => setError(e instanceof Error ? e.message : 'Не удалось вернуть платёж.'))
+                  void setPaid(entry.key, false).catch((e: unknown) => setError(e instanceof Error ? e.message : t('Could not restore the payment.')))
                     .finally(() => setPending(''));
-                }}>Вернуть</button>
+                }}>{t("Restore")}</button>
               </li>
             ))}
           </ul>
         </>
       )}
-      {error && <p className="error small" role="alert">{error}</p>}
+      {error && <p className="error small" role="alert">{t(error)}</p>}
     </details>
   );
 }

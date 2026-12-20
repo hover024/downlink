@@ -2,9 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defaultSettings, normalizeSettings } from '../src/core/settings';
 import { modelDestination } from '../src/core/host-permissions';
 import {
-  connectMicrosoft, disconnectAccount, dropExpiredGithubBriefData, getAccessToken, getBriefRevision, getGithubRevision,
-  saveBriefForRevision, savePreferences,
+  connectMicrosoft, disconnectAccount, getAccessToken,
 } from '../src/lib/oauth/accounts';
+import { dropExpiredGithubBriefData, getBriefRevision, getGithubRevision, saveBriefForRevision, savePreferences } from '../src/lib/storage';
 import type { BriefResult } from '../src/core/types';
 import { MICROSOFT_SCOPES } from '../src/lib/oauth/microsoft-config';
 
@@ -19,7 +19,9 @@ vi.mock('wxt/browser', () => ({
     identity: { getRedirectURL: () => fake.redirect, launchWebAuthFlow: fake.launch },
     storage: {
       local: {
-        get: async (keys: string[]) => Object.fromEntries(keys.map((key) => [key, structuredClone(fake.db[key])])),
+        get: async (keys: string | string[]) => Object.fromEntries(
+          (typeof keys === 'string' ? [keys] : keys).map((key) => [key, structuredClone(fake.db[key])]),
+        ),
         set: async (data: Record<string, unknown>) => Object.assign(fake.db, structuredClone(data)),
       },
     },
@@ -40,10 +42,11 @@ let nonce: string;
 let sequence: number;
 const tokenFetch = vi.fn<typeof fetch>();
 
-function grant(extra: object = {}) {
+function grant(extra: object = {}, claimOverrides: object = {}) {
   const claims = {
     aud: clientId, nonce, iss: `${endpointOrigin}/${tenant}/v2.0`, tid: tenant, oid,
     exp: Date.now() / 1000 + 300, preferred_username: 'dev@example.invalid',
+    ...claimOverrides,
   };
   const idToken = `${encode({ alg: 'RS256' })}.${encode(claims)}.fixture`;
   return Response.json({
@@ -122,12 +125,12 @@ describe('Microsoft 365 OAuth', () => {
     const snapshot = { generatedAt: '2026-12-15T07:30:00Z', document: null, items: [], groups: [], errors: [] };
     const before = getBriefRevision();
     await saveBriefForRevision(snapshot, before);
-    expect(fake.db.brief).toEqual(snapshot);
+    expect(fake.db.brief).toEqual({ ...snapshot, cacheVersion: 1 });
     await savePreferences({ ...defaultSettings(), persona: 'New preferences' });
     await saveBriefForRevision(snapshot, before);
     expect(fake.db.brief).toBeNull();
     await saveBriefForRevision(snapshot, getBriefRevision());
-    expect(fake.db.brief).toEqual(snapshot);
+    expect(fake.db.brief).toEqual({ ...snapshot, cacheVersion: 1 });
   });
 
   it('rejects a stale settings draft after another tab disables model sharing', async () => {
@@ -169,6 +172,18 @@ describe('Microsoft 365 OAuth', () => {
     fake.launch.mockResolvedValueOnce(`${fake.redirect}?state=wrong&code=fixture-code`);
     await expect(connectMicrosoft(clientId)).rejects.toThrow('unexpected redirect or state');
     expect(tokenFetch).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['issuer', { iss: 'https://identity.example.invalid' }],
+    ['audience', { aud: 'another-client' }],
+    ['nonce', { nonce: 'another-sign-in' }],
+    ['expiration', { exp: 1 }],
+  ])('rejects a Microsoft response with an invalid %s before persisting it', async (_claim, claims) => {
+    tokenFetch.mockImplementationOnce(async () => grant({}, claims));
+    await expect(connectMicrosoft(clientId)).rejects.toThrow('Microsoft returned an invalid account identity.');
+    expect(fake.db.tokens).toBeUndefined();
+    expect(normalizeSettings(fake.db.settings).accounts).toEqual([]);
   });
 
   it('accepts the email OIDC scope without warning', async () => {

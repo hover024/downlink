@@ -1,8 +1,12 @@
+import { STORE_BUILD } from '../../core/store-build';
+import { UiLanguage, useText } from '../../i18n/language';
+import { LANGUAGES } from '../../i18n/languages';
+import { textFor } from '../../i18n/text';
+import { STORAGE_KEYS } from '../../lib/storage-keys';
 import { FitnessSettings } from './FitnessSettings';
 import { useEffect, useId, useState } from 'react';
-import type { BriefGenerationFeedback } from '../../core/brief-refresh';
+import type { BriefGenerationFeedback } from '../../lib/brief-feedback';
 import { modelBaseUrl, modelDestination, modelHostPermission } from '../../core/host-permissions';
-import { PAYMENTS_DUE_SOURCE_ID } from '../../core/payment-items';
 import { isBriefMaxTokens, MAX_BRIEF_MAX_TOKENS, MIN_BRIEF_MAX_TOKENS, normalizeSettings, SETTINGS_CONFLICT, updateModelDestination, type Settings } from '../../core/settings';
 import type { Account, PrivacyMode, SettingField, SourceConfig, SourceInstance } from '../../core/types';
 import { send } from '../../lib/messages';
@@ -14,17 +18,7 @@ import { sources } from '../../sources';
 import { modelData, sourcePermissions } from '../../sources/permissions';
 import { Integrations } from './Integrations';
 import { acceptsAccountProvider, addAccountSources, createSource } from './integration-sources';
-import { PaidPaymentsSettings } from './PaidPaymentsSettings';
-
-const LANGUAGES = [
-  { value: 'en', label: 'English' },
-  { value: 'ru', label: 'Русский' },
-  { value: 'pl', label: 'Polski' },
-  { value: 'uk', label: 'Українська' },
-  { value: 'de', label: 'Deutsch' },
-  { value: 'es', label: 'Español' },
-  { value: 'fr', label: 'Français' },
-];
+import { sourceSettingsPanels } from './source-panels';
 
 const PRIVACY: { value: PrivacyMode; label: string }[] = [
   { value: 'full', label: 'Send to the model' },
@@ -38,6 +32,7 @@ function Field({ field, value, accounts, onChange }: {
   accounts: readonly Account[];
   onChange: (v: string | number) => void;
 }) {
+  const t = useText();
   const id = useId();
   const str = value === undefined || value === null ? '' : String(value);
   let control: React.ReactNode;
@@ -46,8 +41,8 @@ function Field({ field, value, accounts, onChange }: {
       const candidates = accounts.filter((account) => acceptsAccountProvider(field, account.provider));
       control = (
         <select id={id} value={str} onChange={(e) => onChange(e.target.value)}>
-          <option value="">Select an account</option>
-          {str && !candidates.some((account) => account.accountId === str) && <option value={str}>Account disconnected</option>}
+          <option value="">{t("Select an account")}</option>
+          {str && !candidates.some((account) => account.accountId === str) && <option value={str}>{t("Account disconnected")}</option>}
           {candidates.map((account) => (
             <option key={account.accountId} value={account.accountId}>
               {account.tenantId ? `${account.label} (${account.tenantId})` : account.label}
@@ -62,7 +57,7 @@ function Field({ field, value, accounts, onChange }: {
         <select id={id} value={str} onChange={(e) => onChange(e.target.value)}>
           {field.options.map((o) => (
             <option key={o.value} value={o.value}>
-              {o.label}
+              {t(o.label)}
             </option>
           ))}
         </select>
@@ -97,9 +92,9 @@ function Field({ field, value, accounts, onChange }: {
   }
   return (
     <label className="field" htmlFor={id}>
-      <span className="label">{field.label}</span>
+      <span className="label">{t(field.label)}</span>
       {control}
-      {'help' in field && field.help && <span className="help">{field.help}</span>}
+      {'help' in field && field.help && <span className="help">{t(field.help)}</span>}
     </label>
   );
 }
@@ -107,29 +102,37 @@ function Field({ field, value, accounts, onChange }: {
 function SourceCard({
   inst,
   accounts,
+  modelConsent,
   onChange,
   onRemove,
 }: {
   inst: SourceInstance;
   accounts: readonly Account[];
+  modelConsent: boolean;
   onChange: (next: SourceInstance) => void;
   onRemove: () => void;
 }) {
+  const t = useText();
   const source = sources[inst.sourceId];
   if (!source) return null;
+  const Panel = sourceSettingsPanels[inst.sourceId];
   const config: SourceConfig = { ...source.defaultConfig, ...inst.config };
   return (
-    <div className={`source ${inst.enabled ? '' : 'disabled'}`}>
-      <div className="source-head">
-        <label className="toggle">
-          <input type="checkbox" checked={inst.enabled} onChange={(e) => onChange({ ...inst, enabled: e.target.checked })} />
-          <input className="label-input" value={inst.label} onChange={(e) => onChange({ ...inst, label: e.target.value })} />
+    <details className={`source ${inst.enabled ? '' : 'disabled'}`}>
+      <summary className="source-head">
+        <input type="checkbox" checked={inst.enabled} aria-label={t('Enable {name}', { name: t(inst.label) })}
+          onChange={(event) => onChange({ ...inst, enabled: event.target.checked })} />
+        <span className="source-name">{t(inst.label)}</span>
+        <span className="tag">{t(PRIVACY.find((mode) => mode.value === inst.privacy)?.label ?? '')}</span>
+      </summary>
+      <div className="source-body">
+        {inst.enabled && inst.privacy === 'full' && !modelConsent &&
+          <p className="muted small">{t('Model sharing is off for all sources.')}</p>}
+        <label className="field">
+          <span className="label">{t('Source name')}</span>
+          <input value={inst.label} aria-label={t('Name of {name}', { name: t(inst.label) })}
+            onChange={(event) => onChange({ ...inst, label: event.target.value })} />
         </label>
-        <span className="muted small">{source.name}</span>
-        <button className="link" onClick={onRemove}>
-          Remove
-        </button>
-      </div>
       <div className="grid">
         {source.settings.map((f) => (
           <Field
@@ -141,44 +144,59 @@ function SourceCard({
           />
         ))}
         <label className="field">
-          <span className="label">Privacy</span>
+          <span className="label">{t("Privacy")}</span>
           <select value={inst.privacy} onChange={(e) => onChange({ ...inst, privacy: e.target.value as PrivacyMode })}>
             {PRIVACY.map((p) => (
               <option key={p.value} value={p.value}>
-                {p.label}
+                {t(p.label)}
               </option>
             ))}
           </select>
         </label>
       </div>
-      {inst.sourceId === PAYMENTS_DUE_SOURCE_ID && (
-        <>
-          <p className="small muted">Для сводки модели нужен режим Send to the model. Используйте для личной почты: модель получит тему, отправителя, данные платежа и короткие фрагменты письма. Для локального списка выберите Keep local.</p>
-          <PaidPaymentsSettings />
-        </>
-      )}
-    </div>
+      {Panel && <Panel />}
+        <button className="link" aria-label={t('Remove {name}', { name: t(inst.label) })}
+          onClick={() => { if (window.confirm(t('Remove source {name}?', { name: t(inst.label) }))) onRemove(); }}>
+          {t('Remove')}
+        </button>
+      </div>
+    </details>
   );
+}
+
+function preferenceSignature(settings: Settings): string {
+  const { accounts: _accounts, oauth: _oauth, revision: _revision, ...preferences } = settings;
+  return JSON.stringify(preferences);
 }
 
 export function Options() {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [saved, setSaved] = useState<'idle' | 'saved' | 'error'>('idle');
   const [saving, setSaving] = useState(false);
+  const [savedSignature, setSavedSignature] = useState('');
   const [message, setMessage] = useState('');
   const [generation, setGeneration] = useState<BriefGenerationFeedback>();
   const [dataPermissions, setDataPermissions] = useState(false);
 
   useEffect(() => {
     void detectDataPermissions().then(setDataPermissions);
-    void loadSettings().then(setSettings);
-    return onKeyChange<Settings>('settings', (value) => {
+    void loadSettings().then((value) => { setSettings(value); setSavedSignature(preferenceSignature(value)); });
+    return onKeyChange<Settings>(STORAGE_KEYS.settings, (value) => {
       const next = normalizeSettings(value);
       setSettings((draft) => draft ? { ...draft, accounts: next.accounts, oauth: next.oauth } : next);
     });
   }, []);
 
+  const dirty = Boolean(settings && savedSignature && preferenceSignature(settings) !== savedSignature);
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
+
   if (!settings) return null;
+  const t = textFor(settings.language);
 
   const update = (patch: Partial<Settings>) => {
     setSettings((draft) => draft && { ...draft, ...patch });
@@ -197,7 +215,9 @@ export function Options() {
 
   const provider = providers[settings.provider.id] ?? providers.anthropic!;
   const reload = async () => {
-    setSettings(await loadSettings());
+    const value = await loadSettings();
+    setSettings(value);
+    setSavedSignature(preferenceSignature(value));
     setMessage('');
     setSaved('idle');
     setGeneration(undefined);
@@ -211,7 +231,7 @@ export function Options() {
     setMessage('');
     try {
       if (!isBriefMaxTokens(settings.briefMaxTokens)) {
-        throw new Error(`Enter a whole number from ${MIN_BRIEF_MAX_TOKENS} to ${MAX_BRIEF_MAX_TOKENS} for Max output tokens.`);
+        throw new Error(t('Enter a whole number from {min} to {max} for Max output tokens.', { min: MIN_BRIEF_MAX_TOKENS, max: MAX_BRIEF_MAX_TOKENS }));
       }
       if (settings.modelConsent || settings.provider.apiKey) modelBaseUrl(settings.provider);
       const active = settings.sources.filter((s) => s.enabled);
@@ -223,22 +243,23 @@ export function Options() {
       });
       const origins = requirements.flatMap(({ origins }) => origins);
       if (needsModel) origins.push(modelHostPermission(settings.provider));
-      if (settings.dailyBackground) origins.push(...BACKGROUND_ORIGINS);
+      if (!STORE_BUILD && settings.dailyBackground) origins.push(...BACKGROUND_ORIGINS);
       const data = [
         ...requirements.flatMap(({ data }) => data),
         ...(needsModel ? modelData(settings, sources) : []),
       ];
       const granted = await requestDataPermissions({ origins: [...new Set(origins)] }, data, dataPermissions);
-      if (!granted) setMessage('Some services need additional permissions. Save again to grant them.');
+      if (!granted) setMessage(t('Some services need additional permissions. Save again to grant them.'));
       const { accounts: _accounts, oauth: _oauth, ...preferences } = settings;
       const revision = await send({ type: 'save-settings', settings: preferences });
       setSettings((draft) => draft && { ...draft, revision });
+      setSavedSignature(preferenceSignature(settings));
       setSaved('saved');
       if (thenRefresh) {
         try {
           setGeneration(await send({ type: 'refresh' }));
         } catch (error) {
-          setGeneration({ message: error instanceof Error ? error.message : 'Downlink could not refresh the brief.', warning: true });
+          setGeneration({ message: error instanceof Error ? error.message : t('Downlink could not refresh the brief.'), warning: true });
         }
       }
     } catch (e) {
@@ -250,16 +271,29 @@ export function Options() {
   };
 
   return (
+    <UiLanguage language={settings.language}>
     <main className="options">
       <h1>Downlink</h1>
-      <p className="muted">Add an integration to see its items in your brief. AI summaries are optional.</p>
+      <p className="muted">{t("Add an integration to see its items in your brief. AI summaries are optional.")}</p>
+
+      <nav className="settings-nav" aria-label={t('Settings sections')}>
+        <a href="#sources">{t('Sources')}</a><a href="#brief">{t('Brief')}</a>
+        <a href="#ai">{t('AI summaries (optional)')}</a>{!STORE_BUILD && <a href="#fitness">{t('Fitness')}</a>}
+      </nav>
+      {!settings.sources.length && (
+        <section>
+          <h2>{t('Quick start in two minutes')}</h2>
+          <p>{t('Try an ICS calendar, weather and reminders. Add an API key or a local Ollama endpoint if you want an AI summary.')}</p>
+          <a href="#sources">{t('Choose sources')}</a>
+        </section>
+      )}
 
       <Integrations
         dataPermissions={dataPermissions}
         accounts={settings.accounts}
         instances={settings.sources}
         clientId={settings.oauth.microsoftClientId ?? ''}
-        onAddSource={(source, config) => update({ sources: [...settings.sources, createSource(source, config)] })}
+        onAddSource={(source, config, enabled) => update({ sources: [...settings.sources, createSource(source, config, enabled)] })}
         onAddMicrosoft={(accountId, selected) => {
           update({ sources: addAccountSources(settings.sources, 'microsoft', accountId, selected) });
         }}
@@ -269,29 +303,30 @@ export function Options() {
         }}
       />
 
-      <section>
-        <h2>Sources</h2>
-        {settings.sources.length === 0 && <p className="muted">Use + Integration to choose a source.</p>}
+      <section id="sources">
+        <h2>{t("Sources")}</h2>
+        {settings.sources.length === 0 && <p className="muted">{t("Use + Integration to choose a source.")}</p>}
         {settings.sources.map((inst, i) => (
           <SourceCard
             key={inst.instanceId}
             inst={inst}
             accounts={settings.accounts}
+            modelConsent={settings.modelConsent}
             onChange={(next) => updateSource(i, next)}
             onRemove={() => update({ sources: settings.sources.filter((_, j) => j !== i) })}
           />
         ))}
       </section>
 
-      <section>
-        <h2>Brief</h2>
+      <section id="brief">
+        <h2>{t("Brief")}</h2>
         <div className="grid">
           <label className="field">
-            <span className="label">Generate every day at</span>
+            <span className="label">{t("Generate every day at")}</span>
             <input type="time" value={settings.briefTime} onChange={(e) => update({ briefTime: e.target.value })} />
           </label>
           <label className="field">
-            <span className="label">Language</span>
+            <span className="label">{t("Language")}</span>
             <select value={settings.language} onChange={(e) => update({ language: e.target.value })}>
               {LANGUAGES.map((l) => (
                 <option key={l.value} value={l.value}>
@@ -304,35 +339,35 @@ export function Options() {
         <label className="consent">
           <input type="checkbox" checked={settings.openBriefOnSchedule}
             onChange={(e) => update({ openBriefOnSchedule: e.target.checked })} />
-          <span>Open the brief at this time while the browser is running.</span>
+          <span>{t("Open the brief at this time while the browser is running.")}</span>
         </label>
-        <label className="consent">
+        {!STORE_BUILD && <label className="consent">
           <input type="checkbox" checked={settings.dailyBackground}
             onChange={(e) => update({ dailyBackground: e.target.checked })} />
-          <span>Find a new background on Wikimedia Commons each day.</span>
-        </label>
+          <span>{t("Find a new background on Wikimedia Commons each day.")}</span>
+        </label>}
         <label className="field">
-          <span className="label">About you</span>
+          <span className="label">{t("About you")}</span>
           <textarea
             value={settings.persona}
-            placeholder="Backend developer, Gdańsk. Care most about: meetings that need preparation, my stocks, whether tonight is clear for the telescope."
+            placeholder={t('Backend developer, Gdańsk. Care most about: meetings that need preparation, my stocks, whether tonight is clear for the telescope.')}
             onChange={(e) => update({ persona: e.target.value })}
           />
-          <span className="help">Plain text the model reads before writing: your role, priorities, tone.</span>
+          <span className="help">{t("Plain text the model reads before writing: your role, priorities, tone.")}</span>
         </label>
       </section>
 
-      <section>
-        <h2>AI summaries (optional)</h2>
+      <section id="ai">
+        <h2>{t("AI summaries (optional)")}</h2>
         <label className="consent">
           <input type="checkbox" checked={settings.modelConsent} onChange={(e) => update({
             modelConsent: e.target.checked, modelBinding: modelDestination(settings.provider),
           })} />
-          <span>Allow the selected model to receive my profile text, time zone and source data under each source’s privacy setting.</span>
+          <span>{t("Allow the selected model to receive my profile text, time zone and source data under each source’s privacy setting.")}</span>
         </label>
         <div className="grid">
           <label className="field">
-            <span className="label">Provider</span>
+            <span className="label">{t("Provider")}</span>
             <select
               value={provider.id}
               onChange={(e) => changeModelDestination({
@@ -347,11 +382,11 @@ export function Options() {
             </select>
           </label>
           <label className="field">
-            <span className="label">Model</span>
+            <span className="label">{t("Model")}</span>
             <input value={settings.provider.model} onChange={(e) => update({ provider: { ...settings.provider, model: e.target.value } })} />
           </label>
           <label className="field">
-            <span className="label">API key{provider.keyOptional ? ' (optional)' : ''}</span>
+            <span className="label">{t(provider.keyOptional ? 'API key (optional)' : 'API key')}</span>
             <input
               type="password"
               autoComplete="off"
@@ -362,7 +397,7 @@ export function Options() {
             />
           </label>
           <label className="field">
-            <span className="label">Base URL (optional)</span>
+            <span className="label">{t("Base URL (optional)")}</span>
             <input
               type="url"
               placeholder={provider.id === 'anthropic' ? 'https://api.anthropic.com' : 'http://localhost:11434/v1'}
@@ -371,10 +406,10 @@ export function Options() {
                 ...settings.provider, baseUrl: e.target.value || undefined,
               })}
             />
-            <span className="help">Changing the provider or API address clears the key and turns off model sharing.</span>
+            <span className="help">{t("Changing the provider or API address clears the key and turns off model sharing.")}</span>
           </label>
           <label className="field">
-            <span className="label">Max output tokens</span>
+            <span className="label">{t("Max output tokens")}</span>
             <input
               type="number"
               min={MIN_BRIEF_MAX_TOKENS}
@@ -383,31 +418,31 @@ export function Options() {
               value={Number.isNaN(settings.briefMaxTokens) ? '' : settings.briefMaxTokens}
               onChange={(e) => update({ briefMaxTokens: e.currentTarget.valueAsNumber })}
             />
-            <span className="help">The output limit per request. A cut-off reply gets one retry, up to {MAX_BRIEF_MAX_TOKENS} tokens.</span>
+            <span className="help">{t('The output limit per request. A cut-off reply gets one retry, up to {max} tokens.', { max: MAX_BRIEF_MAX_TOKENS })}</span>
           </label>
         </div>
       </section>
 
-      <FitnessSettings dataPermissions={dataPermissions} lookbackDays={settings.garminLookbackDays}
-        onChangeLookback={(garminLookbackDays) => update({ garminLookbackDays })} />
+      {!STORE_BUILD && <FitnessSettings dataPermissions={dataPermissions} lookbackDays={settings.garminLookbackDays}
+        onChangeLookback={(garminLookbackDays) => update({ garminLookbackDays })} />}
 
       <div className="savebar">
-        <button className="primary" disabled={saving} onClick={() => void onSave(false)}>
-          Save
-        </button>
-        <button disabled={saving} onClick={() => void onSave(true)}>Save and generate now</button>
-        <span className="small muted" role="status">{saving ? (saved === 'saved' ? 'Generating brief…' : 'Saving…') : saved === 'saved' ? 'Saved.' : ''}</span>
-        {message && <span className={`small ${saved === 'error' ? 'error' : 'muted'}`}>{message}</span>}
+        <button className="primary" disabled={saving} onClick={() => void onSave(false)}>{t("Save")}</button>
+        <button disabled={saving} onClick={() => void onSave(true)}>{t("Save and generate now")}</button>
+        <span className="small muted" role="status">{saving ? (saved === 'saved' ? t('Generating brief…') : t('Saving…')) : saved === 'saved' ? t('Saved.') : ''}</span>
+        {dirty && <span className="small muted" role="status">{t('Unsaved changes')}</span>}
+        {message && <span className={`small ${saved === 'error' ? 'error' : 'muted'}`}>{t(message)}</span>}
         {generation && (
           <div className="generation-result small">
             <span className={generation.warning ? 'error' : 'muted'} role={generation.warning ? 'alert' : 'status'}>
-              {generation.message}
+              {t(generation.message)}
             </span>
-            {' '}<a href="/brief.html" target="_blank" rel="noreferrer">Open brief</a>
+            {' '}<a href="/brief.html" target="_blank" rel="noreferrer">{t("Open brief")}</a>
           </div>
         )}
-        {message === SETTINGS_CONFLICT && <button onClick={() => void reload()}>Reload saved settings</button>}
+        {message === SETTINGS_CONFLICT && <button onClick={() => void reload()}>{t("Reload saved settings")}</button>}
       </div>
     </main>
+    </UiLanguage>
   );
 }

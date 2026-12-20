@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { requireSiteAccess } from '../src/lib/data-consent';
-import { handleGithubMessage, getGithubAccessToken } from '../src/lib/oauth/github-account';
+import { executeGithubCommand, getGithubAccessToken } from '../src/lib/oauth/github-account';
 import { renewGithubToken } from '../src/lib/oauth/github-device';
-import type { GithubConnectionStatus, GithubMessage } from '../src/lib/oauth/github-messages';
+import type { GithubConnectionStatus, GithubMessage } from '../src/lib/messages';
 
 const fake = vi.hoisted(() => {
   const makeStorage = () => ({
@@ -18,7 +18,10 @@ vi.mock('wxt/browser', () => ({ browser: { storage: { local: fake.local, session
 vi.mock('../src/lib/data-consent', () => ({
   requireDataPermissions: vi.fn(async () => undefined), requireSiteAccess: vi.fn(async () => undefined),
 }));
-vi.mock('../src/lib/oauth/accounts', () => ({ clearAccountBrief: fake.clearBrief, dropExpiredGithubBriefData: fake.clearBrief }));
+vi.mock('../src/lib/storage', () => ({
+  clearAccountBrief: fake.clearBrief, dropExpiredGithubBriefData: fake.clearBrief,
+  writeStorage: (work: () => Promise<unknown>) => work(),
+}));
 
 const CLIENT = 'FixturePublicClientId';
 const CODE = {
@@ -32,13 +35,7 @@ let now: number;
 const fetchMock = vi.fn<typeof fetch>();
 
 function message(command: GithubMessage): Promise<GithubConnectionStatus> {
-  return new Promise((resolve, reject) => {
-    handleGithubMessage(command, undefined, (response) => {
-      const data = response as GithubConnectionStatus | { error: string };
-      if ('error' in data) reject(new Error(data.error));
-      else resolve(data);
-    });
-  });
+  return executeGithubCommand(command);
 }
 
 beforeEach(() => {

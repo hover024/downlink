@@ -1,7 +1,9 @@
 node_modules
 .output
+.output-store
 .wxt
 dist
+coverage
 *.log
 .env
 .env.*

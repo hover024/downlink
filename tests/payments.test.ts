@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { paymentItemKey, PAYMENTS_DUE_SOURCE_ID, withoutPaidItems } from '../src/core/payment-items';
+import { paymentItemKey, PAYMENTS_DUE_SOURCE_ID, withoutPaidItems } from '../src/sources/payments/items';
+import { modelDestination } from '../src/core/host-permissions';
 import { runPipeline } from '../src/core/pipeline';
 import { defaultSettings } from '../src/core/settings';
 import type { Account, BriefResult, LLMProvider, SourceContext } from '../src/core/types';
@@ -26,8 +27,43 @@ describe('payment extraction', () => {
     ['к оплате 1500 руб. до 27.12.2026', 1500, 'RUB', '2026-12-27'],
     ['$12.99. Due date: 2026-12-28', 12.99, 'USD', '2026-12-28'],
     ['Kwota netto 49,00 EUR. Razem: 60,00 EUR', 60, 'EUR', undefined],
+    ['Subtotal: $100.00. Total: $123.00.', 123, 'USD', undefined],
+    ['Netto: 100,00 zł. Brutto: 123,00 zł.', 123, 'PLN', undefined],
+    ['Total excl. VAT: 100,00 EUR. Total incl. VAT: 123,00 EUR.', 123, 'EUR', undefined],
+    ['Subtotal: 100 USD. Amount due: 123 USD. Balance due: 123 USD.', 123, 'USD', undefined],
+    ['Suma częściowa: 100 PLN. Do zapłaty: 123 PLN.', 123, 'PLN', undefined],
+    ['Termin płatności: 27.12.2026r.\nDo zapłaty: 123 PLN', 123, 'PLN', '2026-12-27'],
+    ['Płatne do: 27.12.2026r\nDo zapłaty: 123 PLN', 123, 'PLN', '2026-12-27'],
+    ['Amount due: $123.00. Due date: January 5th, 2027', 123, 'USD', '2027-01-05'],
+    ['Amount due: $123.00. Due date: 5th of January 2027', 123, 'USD', '2027-01-05'],
+    ['Do zapłaty: 123 PLN. Płatne do: 05.01.27', 123, 'PLN', '2027-01-05'],
   ])('reads amount, currency and date in %s', (body, amount, currency, dueDate) => {
     expect(extract([mail(body)])[0]).toMatchObject({ money: { amount, currency }, dueDate });
+  });
+
+  it.each([
+    ['Do zapłaty: 0,00 zł. Zapłacono: 123,00 zł. Termin płatności: 27.12.2026r.', 'Faktura testowa'],
+    ['Amount due: $0.00. Total: $123.00. Due date: 2026-12-27', 'Invoice'],
+    ['Balance due: $0.00. Refund: $15.00. Prior charge: $123.00.', 'Invoice'],
+    ['Do zwrotu: 123,00 zł. Termin płatności: 27.12.2026r.', 'Faktura testowa'],
+    ['Faktura. Do zwrotu: 50,00 zł', 'Faktura testowa'],
+    ['Zwrot środków zrealizowany. Faktura: 123,00 zł.', 'Faktura testowa'],
+    ['Amount due: $15.00.', 'Refund for invoice 20'],
+    ['Faktura VAT na 15 PLN.', 'Faktura korygująca'],
+    ['Refund amount: 15 USD', 'Correction to your bill'],
+    ['Invoice total: 15.00 EUR.', 'Credit note'],
+    ['Счёт на оплату 1500 руб.', 'Возврат по счёту'],
+  ])('does not queue a zero balance or refund (%s)', (body, subject) => {
+    expect(extract([mail(body, { subject })])).toEqual([]);
+  });
+
+  it('lets a newer zero balance close an earlier invoice and checks the alternative email body', () => {
+    expect(extract([
+      mail('Amount due: $123.00', { alternateBody: 'Current balance due: $0.00', received: received + 100 }),
+      mail('Amount due: $123.00'),
+    ])).toEqual([]);
+    expect(extract([mail('Subtotal: $123.00. Our refund policy is available online. Amount due: $123.00.')])[0]?.money)
+      .toEqual({ amount: 123, currency: 'USD' });
   });
 
   it('ignores a quoted amount and old receipt and omits excerpts when there is no amount or due date', () => {
@@ -97,6 +133,8 @@ describe('payment extraction', () => {
     expect(extract([mail('Due date: 01/02/2027')])[0]?.dueDate).toBeUndefined();
     expect(extract([mail('Invoice number: 123. Data płatności: 2026-12-23')])[0]?.dueDate).toBeUndefined();
     expect(extract([mail('Due date: 12/29/2026')])[0]?.dueDate).toBe('2026-12-29');
+    expect(extract([mail('Do zapłaty: 15 PLN. Reference: 05.01.27')])[0]?.dueDate).toBeUndefined();
+    expect(extract([mail('Płatne do: 31.02.27. Do zapłaty: 15 PLN')])[0]?.dueDate).toBeUndefined();
   });
 
   it('skips promotional keyword hits while retaining an invoice Gmail categorizes as a promotion', () => {
@@ -215,6 +253,7 @@ describe('mail adapters', () => {
     expect(calls[0]?.url.searchParams.get('q')).toContain('newer_than:45d -in:sent -in:trash {');
     expect(calls[0]?.url.searchParams.get('q')).toContain('"termin płatności"');
     expect(calls.slice(1).every(({ url }) => url.searchParams.get('format') === 'full')).toBe(true);
+    expect(calls.slice(1).map(({ url }) => url.pathname.split('/').at(-1)).sort()).toEqual([...ids].sort());
     expect(calls.some(({ url }) => url.pathname.includes('/attachments/'))).toBe(false);
     expect(results).toHaveLength(6);
     expect(results[0]).toMatchObject({ meta: { amount: 49, currency: 'EUR', attachmentNames: 'fixture.pdf, not-body.txt', confidence: 'high' } });
@@ -281,15 +320,21 @@ describe('mail adapters', () => {
     expect(lookup.url.searchParams.get('$search')).toMatch(/received>=2026-11-11 AND .*faktura/);
     expect(lookup.url.searchParams.has('$filter') || lookup.url.searchParams.has('$orderby')).toBe(false);
     expect(lookup.headers.has('ConsistencyLevel')).toBe(false);
+    expect(lookup.url.searchParams.get('$select')?.split(',')).not.toContain('body');
     const details = calls.filter(({ url }) => url.pathname.startsWith('/v1.0/me/messages/'));
     expect(details.map(({ url }) => url.pathname.split('/').at(-1))).toEqual(['one', 'moved']);
     expect(details[0]?.headers.get('Prefer')).toBe('outlook.body-content-type="text"');
+    expect(details.every(({ url }) => url.searchParams.get('$select')?.split(',').includes('body'))).toBe(true);
+    expect(calls.some(({ url }) => url.pathname.includes('/attachments'))).toBe(false);
     expect(results).toHaveLength(1);
     expect(results[0]?.meta).toMatchObject({ hasAttachments: true, amount: 123.45, currency: 'PLN', dueDate: '2026-12-27' });
   });
 });
 
 describe('local payments', () => {
+  it('uses redacted privacy for newly added payment sources', () => {
+    expect(paymentsDueSource.defaultPrivacy).toBe('redacted');
+  });
   it('keeps the source out of bulk account setup and requests finance consent only for full model sharing', () => {
     const base = defaultSettings();
     const settings = { ...base, accounts: [google, microsoft] };
@@ -313,8 +358,9 @@ describe('local payments', () => {
     const generate = vi.fn<LLMProvider['generate']>(async () => ({ model: 'fixture', data: { headline: 'Test', sections: [] } }));
     const sources = { [PAYMENTS_DUE_SOURCE_ID]: paymentsDueSource };
     const provider: LLMProvider = { id: 'fixture', name: 'Fixture', defaultModel: 'fixture', keyOptional: true, generate };
+    const configProvider = { id: 'fixture', model: 'fixture', apiKey: '' };
     const settings = {
-      ...defaultSettings(), modelConsent: true, provider: { id: 'fixture', model: 'fixture', apiKey: '' }, accounts: [google],
+      ...defaultSettings(), modelConsent: true, provider: configProvider, modelBinding: modelDestination(configProvider), accounts: [google],
       sources: [{ instanceId: 'pay', sourceId: PAYMENTS_DUE_SOURCE_ID, label: 'Test bills', privacy: 'full' as const, enabled: true, config: config(google) }],
     };
     const paid = new Set<string>();

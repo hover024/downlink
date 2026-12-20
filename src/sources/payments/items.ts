@@ -1,4 +1,4 @@
-import type { BriefItem, BriefResult } from './types';
+import type { BriefItem, BriefResult } from '../../core/types';
 
 export const PAYMENTS_DUE_SOURCE_ID = 'payments-due';
 

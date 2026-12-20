@@ -1,3 +1,4 @@
+import { HttpError } from '../core/http-error';
 import type { SourceContext } from '../core/types';
 import { GRAPH_ORIGIN } from '../lib/oauth/microsoft-config';
 import { readOnlyFetch } from '../lib/read-only-fetch';
@@ -67,13 +68,13 @@ export function microsoftGraph(ctx: SourceContext, accountId: string) {
         retried = true;
         await waitForRetry(retryDelay(response.headers.get('Retry-After')), ctx.signal);
       } else if (response.status === 401) {
-        throw new Error('Microsoft Graph rejected the renewed token. Reconnect your account in Settings.');
+        throw new HttpError(401, 'Microsoft Graph rejected the renewed token. Reconnect your account in Settings.');
       } else if (response.status === 403) {
-        throw new Error(`Microsoft Graph denied access. Reconnect your account or ask your tenant administrator for consent${tenant ? ` (${tenant})` : ''}.`);
+        throw new HttpError(403, `Microsoft Graph denied access. Reconnect your account or ask your tenant administrator for consent${tenant ? ` (${tenant})` : ''}.`);
       } else if (response.status === 429) {
-        throw new Error('Microsoft Graph is throttling requests. Try again later.');
+        throw new HttpError(429, 'Microsoft Graph is throttling requests. Try again later.');
       } else {
-        throw new Error(`Microsoft Graph request failed (HTTP ${response.status}).`);
+        throw new HttpError(response.status, `Microsoft Graph request failed (HTTP ${response.status}).`);
       }
     }
   }
@@ -96,12 +97,4 @@ export function boundedInt(value: number, fallback: number, max: number): number
   return Number.isFinite(value) && value >= 1 ? Math.min(max, Math.floor(value)) : fallback;
 }
 
-export function httpsLink(value?: string | null): string | undefined {
-  if (!value) return;
-  try {
-    const url = new URL(value);
-    if (url.protocol === 'https:' && !url.username && !url.password) return url.href;
-  } catch {
-    // Malformed links are displayed as text instead.
-  }
-}
+export { httpsLink } from '../core/https-link';

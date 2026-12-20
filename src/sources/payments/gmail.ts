@@ -1,3 +1,4 @@
+import { gmailHeader, type GmailHeader } from '../gmail-headers';
 import type { Account, SourceContext } from '../../core/types';
 import { readOnlyFetch } from '../../lib/read-only-fetch';
 import { GMAIL_ORIGIN } from '../../lib/oauth/google-config';
@@ -7,7 +8,7 @@ import { DAY_MS, mailHtmlText, readMatchingMail, type PaymentMail } from './mail
 interface Part {
   filename?: string;
   mimeType?: string;
-  headers?: { name: string; value: string }[];
+  headers?: GmailHeader[];
   parts?: Part[];
   body?: { data?: string; attachmentId?: string };
 }
@@ -21,10 +22,6 @@ interface GmailMail {
 }
 
 const API = GMAIL_ORIGIN + '/gmail/v1/users/me/messages';
-
-function header(part: Part | undefined, name: string): string | undefined {
-  return part?.headers?.find((entry) => entry.name.toLowerCase() === name)?.value.trim();
-}
 
 function decodeBody(data: string): string {
   try {
@@ -41,7 +38,7 @@ function parseParts(payload: Part | undefined) {
   const names = new Set<string>();
   let hasAttachments = false;
   function walk(part: Part) {
-    if (part.filename || /^attachment\b/i.test(header(part, 'content-disposition') ?? '')) {
+    if (part.filename || /^attachment\b/i.test(gmailHeader(part.headers, 'content-disposition') ?? '')) {
       hasAttachments = true;
       if (part.filename) names.add(part.filename);
       return;
@@ -116,8 +113,8 @@ export async function readGmailPayments(ctx: SourceContext, account: Account, da
     return {
       threadId: thread,
       received,
-      subject: header(mail.payload, 'subject') || '(no subject)',
-      sender: header(mail.payload, 'from'),
+      subject: gmailHeader(mail.payload?.headers, 'subject') || '(no subject)',
+      sender: gmailHeader(mail.payload?.headers, 'from'),
       promotional: mail.labelIds?.includes('CATEGORY_PROMOTIONS'),
       url: mailLink(account, thread),
       ...parseParts(mail.payload),

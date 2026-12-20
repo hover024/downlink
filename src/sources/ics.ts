@@ -1,6 +1,7 @@
 import ICAL from 'ical.js';
 import { webHostPermission } from '../core/host-permissions';
 import { accountData } from '../core/data-permissions';
+import { httpsLink } from '../core/https-link';
 import type { BriefItem } from '../core/types';
 import type { SourceIntegration } from './integration';
 
@@ -25,7 +26,8 @@ function toItem(id: string, summary: string, start: ICAL.Time, end: ICAL.Time | 
   if (end) item.end = end.toJSDate().toISOString();
   if (start.isDate) item.allDay = true;
   if (location) item.detail = location;
-  if (url) item.url = url;
+  const link = httpsLink(url);
+  if (link) item.url = link;
   return item;
 }
 
@@ -33,7 +35,7 @@ function toItem(id: string, summary: string, start: ICAL.Time, end: ICAL.Time | 
  * Expand events, recurrences and their exceptions inside [from, to).
  * Exported for tests; `collect` only adds fetching on top.
  */
-export function eventsInRange(icsText: string, from: Date, to: Date): BriefItem[] {
+export async function eventsInRange(icsText: string, from: Date, to: Date): Promise<BriefItem[]> {
   const root = new ICAL.Component(ICAL.parse(icsText));
 
   // Outlook and Google ship VTIMEZONE blocks; register them so TZIDs resolve.
@@ -81,12 +83,18 @@ export function eventsInRange(icsText: string, from: Date, to: Date): BriefItem[
       if (typeof st === 'string' && st.toUpperCase() === 'CANCELLED') continue;
       if (!overlaps(occ.startDate, occ.endDate)) continue;
       items.push(
-        toItem(`${ev.uid}@${occ.startDate.toString()}`, occ.item.summary, occ.startDate, occ.endDate, occ.item.location, urlStr),
+        toItem(ev.uid, occ.item.summary, occ.startDate, occ.endDate, occ.item.location, urlStr),
       );
     }
   }
 
-  return items.sort((a, b) => (a.start ?? '').localeCompare(b.start ?? ''));
+  const sorted = items.sort((a, b) => (a.start ?? '').localeCompare(b.start ?? ''));
+  return Promise.all(sorted.map(async (item) => {
+    const encoded = new TextEncoder().encode(JSON.stringify([item.id, item.start]));
+    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', encoded));
+    const id = Array.from(digest, (byte) => byte.toString(16).padStart(2, '0')).join('');
+    return { ...item, id };
+  }));
 }
 
 export const icsSource: SourceIntegration<IcsConfig> = {

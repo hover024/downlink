@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { PAYMENTS_DUE_SOURCE_ID } from '../src/core/payment-items';
+import { PAYMENTS_DUE_SOURCE_ID } from '../src/sources/payments/items';
 import type { BriefItem } from '../src/core/types';
 
 const { db, now } = vi.hoisted(() => ({ db: {} as Record<string, unknown>, now: Date.parse('2026-12-26T14:00:00Z') }));
@@ -26,7 +26,7 @@ describe('paid payment local storage', () => {
   });
 
   it('serializes competing writes, persists only display data and restores a payment', async () => {
-    db.brief = { items: [payment(keyA), payment(keyB)] };
+    db.brief = { generatedAt: new Date(now).toISOString(), document: null, groups: [], errors: [], items: [payment(keyA), payment(keyB)] };
     const revision = paidPaymentsRevision();
     await Promise.all([setPaymentPaid(keyA, true), setPaymentPaid(keyB, true)]);
     expect((await loadPaidPayments()).map(({ key }) => key).sort()).toEqual([keyA, keyB]);
@@ -43,6 +43,6 @@ describe('paid payment local storage', () => {
     ];
     expect([...(await paidPaymentsSnapshot()).keys]).toEqual([keyB]);
     expect(db.paidPayments).toHaveLength(1);
-    await expect(setPaymentPaid(keyA, true)).rejects.toThrow('Позиция уже недоступна');
+    await expect(setPaymentPaid(keyA, true)).rejects.toThrow('This payment is no longer available');
   });
 });

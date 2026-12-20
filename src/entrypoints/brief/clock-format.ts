@@ -9,7 +9,8 @@ function resolveLocale(language?: string): string {
 export function briefClockFormat(language: string | undefined, timeZone: string) {
   const locale = resolveLocale(language);
   const date = new Intl.DateTimeFormat(locale, { weekday: 'long', month: 'long', day: 'numeric', timeZone });
-  const hourMinute = { hour: '2-digit', minute: '2-digit' } as const;
+  const hourCycle = ['ru', 'pl', 'uk', 'de', 'es', 'fr'].includes(locale.split('-')[0] ?? '') ? 'h23' : undefined;
+  const hourMinute = { hour: '2-digit', minute: '2-digit', hourCycle } as const;
   const time = new Intl.DateTimeFormat(locale, { ...hourMinute, timeZone });
   const wallTime = new Intl.DateTimeFormat(locale, { ...hourMinute, timeZone: 'UTC' });
 

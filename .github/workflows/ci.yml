@@ -8,20 +8,36 @@ on:
 jobs:
   check:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: [22, 24]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: ${{ matrix.node }}
       - run: npm ci
       - run: npm run typecheck
-      - run: npm test
-      - run: npm run zip
-      - run: npm run zip:firefox
+      - run: npm run test:coverage
+      - name: Test in America/New_York
+        if: matrix.node == 22
+        env:
+          TZ: America/New_York
+        run: npm test
       - uses: actions/upload-artifact@v4
         with:
-          name: store-packages
-          path: .output/downlink-*.zip
+          name: coverage-node-${{ matrix.node }}
+          path: coverage/
+          if-no-files-found: error
+      - run: npm run zip
+      - run: npm run zip:firefox
+      - run: npm run zip:store
+      - run: npm run zip:store:firefox
+      - run: npm run check:store
+      - uses: actions/upload-artifact@v4
+        with:
+          name: store-packages-node-${{ matrix.node }}
+          path: .output-store/downlink-*.zip
           include-hidden-files: true
           if-no-files-found: error
 

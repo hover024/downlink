@@ -59,7 +59,7 @@ export async function readGraphPayments(ctx: SourceContext, accountId: string, d
       );
     } catch (error) {
       // A message might be removed or moved between the search and the detail request.
-      if (error instanceof Error && error.message === 'Microsoft Graph request failed (HTTP 404).') return null;
+      if (error instanceof HttpError && error.status === 404) return null;
       throw error;
     }
     if (!eligible(mail)) return null;
@@ -75,3 +75,4 @@ export async function readGraphPayments(ctx: SourceContext, accountId: string, d
     };
   }, ctx.signal);
 }
+import { HttpError } from '../../core/http-error';

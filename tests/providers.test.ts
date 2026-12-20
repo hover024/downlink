@@ -78,6 +78,47 @@ describe('parsing', () => {
     expect(doc.sections).toEqual([{ title: 'A', bullets: [{ text: 'x', priority: 'normal' }] }]);
   });
 
+  it('drops a bullet that contains only a URL', () => {
+    const doc = parseBriefDocument({
+      headline: 'Review example.com before lunch.',
+      sections: [{
+        title: 'Calendar',
+        bullets: [
+          { text: 'Meet at 13:15. See https://example.com/a and www.other.pl.' },
+          { text: 'Use support@vendor.net and vendor.io today.' },
+          { text: 'https://example.com/only' },
+        ],
+      }],
+    });
+    expect(JSON.stringify(doc)).not.toMatch(/https?:|example\.com|www\.|vendor\./i);
+    expect(doc.headline).toBe('Review example before lunch.');
+    expect(doc.sections[0]?.bullets).toHaveLength(2);
+    expect(doc.sections[0]?.bullets[0]?.text).toContain('Meet at 13:15.');
+  });
+
+  it.each([
+    ['Update Node.js, README.md, and index.ts.', 'Update Node.js, README.md, and index.ts.'],
+    ['Files: App.tsx, App.jsx, config.json, style.css, index.html.', 'Files: App.tsx, App.jsx, config.json, style.css, index.html.'],
+    ['Files: config.yml, test.yaml, build.py, main.rs, main.go, build.sh.', 'Files: config.yml, test.yaml, build.py, main.rs, main.go, build.sh.'],
+    ['Files: check.sql, notes.txt, manual.pdf, export.csv.', 'Files: check.sql, notes.txt, manual.pdf, export.csv.'],
+    ['Sprawdź Allegro.pl i e-mail@firma.pl.', 'Sprawdź Allegro i e-mail.'],
+    ['Contact first.last+review@www.firma.pl, then visit FIrmA.DE.', 'Contact first.last+review, then visit FIrmA.'],
+    ['E-mail first.pl@firma.pl.', 'E-mail first.pl.'],
+    ['Review example.org, example.io, example.eu, and пример.рф.', 'Review example, example, example, and пример.'],
+    ['Open portal.firma.co.uk:443/reset?step=1.', 'Open firma.'],
+    ['reset at m365-verify.example/login', 'reset at m365-verify'],
+    ['Open https://example.com/a for details.', 'Open for details.'],
+    ['Open http://example.com/b for details.', 'Open for details.'],
+    ['Open www.example.com/c for details.', 'Open for details.'],
+  ])('preserves useful text when cleaning %s', (input, expected) => {
+    const doc = parseBriefDocument({
+      headline: input,
+      sections: [{ title: 'Update', bullets: [{ text: input }] }],
+    });
+    expect(doc.headline).toBe(expected);
+    expect(doc.sections[0]?.bullets[0]?.text).toBe(expected);
+  });
+
   it('enforces the size limits on responses from providers that ignore the schema', () => {
     const bullet = { text: 'я'.repeat(250), priority: 'normal', itemIds: ['a', 'b', 'c', 'd'] };
     const doc = parseBriefDocument({

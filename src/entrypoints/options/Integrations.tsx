@@ -1,3 +1,5 @@
+import { STORE_BUILD } from '../../core/store-build';
+import { useText } from '../../i18n/language';
 import { useEffect, useId, useRef, useState } from 'react';
 import { browser } from 'wxt/browser';
 import { accountData } from '../../core/data-permissions';
@@ -18,7 +20,7 @@ interface Props {
   accounts: Account[];
   instances: SourceInstance[];
   clientId: string;
-  onAddSource: <C extends SourceConfig>(source: Source<C>, config?: SourceConfig) => void;
+  onAddSource: <C extends SourceConfig>(source: Source<C>, config?: SourceConfig, enabled?: boolean) => void;
   onAddMicrosoft: (accountId: string, selected: string[]) => void;
   onAddGoogle: (accountId: string) => void;
 }
@@ -58,24 +60,25 @@ export function Integrations({ dataPermissions, accounts, instances, clientId, o
   const [clientDraft, setClientDraft] = useState('');
   const [unselected, setUnselected] = useState<string[]>([]);
   const [mac, setMac] = useState(false);
+  const t = useText();
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const title = useId();
   const redirect = browser.identity.getRedirectURL();
   const microsoftAccounts = accounts.filter((account) => account.provider === 'microsoft');
-  const gmail = accounts.find((account) => account.provider === 'google');
+  const gmail = STORE_BUILD ? undefined : accounts.find((account) => account.provider === 'google');
   const gmailNeedsReconnect = gmail !== undefined && reconnect.includes(gmail.accountId);
   const googleAdded = gmail !== undefined && getAccountServices(instances, 'google', gmail.accountId).every(({ added }) => added);
   const connected = microsoftAccounts.filter((account) => !reconnect.includes(account.accountId));
   const selectedAccount = connected.find((account) => account.accountId === selectedAccountId);
   const services = selectedAccount ? getAccountServices(instances, 'microsoft', selectedAccount.accountId) : [];
   const toAdd = services.filter(({ id, added }) => !added && !unselected.includes(id)).map(({ id }) => id);
-  const paymentAccounts = accounts.filter(({ accountId }) => !reconnect.includes(accountId)
+  const paymentAccounts = accounts.filter(({ accountId, provider }) => (!STORE_BUILD || provider === 'microsoft') && !reconnect.includes(accountId)
     && !instances.some((instance) => instance.sourceId === paymentsDueSource.id && instance.config.account === accountId));
 
   useEffect(() => {
     void loadReconnectAccounts().then(setReconnect);
-    void browser.runtime.getPlatformInfo().then(({ os }) => setMac(os === 'mac'));
+    if (!STORE_BUILD) void browser.runtime.getPlatformInfo().then(({ os }) => setMac(os === 'mac'));
     return onKeyChange<string[]>('oauthReconnect', (ids) => setReconnect(ids ?? []));
   }, []);
 
@@ -145,14 +148,14 @@ export function Integrations({ dataPermissions, accounts, instances, clientId, o
     if (!granted) throw new Error('Allow access to the Downlink helper and Google APIs to connect.');
     const accountId = await send({ type: 'connect-google', accountId: gmail?.accountId });
     onAddGoogle(accountId);
-    finish(googleAdded ? 'Google account reconnected.' : 'Google sources added. Choose Save to enable them.');
+    finish(googleAdded ? t('Google account reconnected.') : t('Google sources added. Choose Save to enable them.'));
   }, setDialogFeedback);
 
   return (
     <section id="integrations">
       <div className="integration-header">
-        <h2>Integrations</h2>
-        <button className="primary" onClick={() => show('catalogue')} disabled={pending}>+ Integration</button>
+        <h2>{t("Integrations")}</h2>
+        <button className="primary" onClick={() => show('catalogue')} disabled={pending}>{t("+ Integration")}</button>
       </div>
       {microsoftAccounts.map((account) => {
         const needsReconnect = reconnect.includes(account.accountId);
@@ -167,28 +170,29 @@ export function Integrations({ dataPermissions, accounts, instances, clientId, o
             </div>
             <div className="account-actions">
               {needsReconnect ? (
-                <button onClick={() => { show('sign-in'); openSignIn(account); }} disabled={pending}>Reconnect</button>
+                <button onClick={() => { show('sign-in'); openSignIn(account); }} disabled={pending}>{t("Reconnect")}</button>
               ) : (
-                <button onClick={() => { chooseAccount(account.accountId); show('microsoft'); }} disabled={pending}>Add services</button>
+                <button onClick={() => { chooseAccount(account.accountId); show('microsoft'); }} disabled={pending}>{t("Add services")}</button>
               )}
               <button onClick={() => void run(async () => {
+                if (!window.confirm(t('Disconnect account {name}?', { name: account.label }))) return;
                 await send({ type: 'disconnect-account', accountId: account.accountId });
                 setFeedback({ text: 'Microsoft account disconnected.' });
-              }, setFeedback)} disabled={pending}>Disconnect</button>
+              }, setFeedback)} disabled={pending}>{t("Disconnect")}</button>
             </div>
           </div>
         );
       })}
-      {gmail && (
+      {!STORE_BUILD && gmail && (
         <div className="source account-row">
           <div className="account-details">
             <strong>{gmail.label}</strong>
             <div className={gmailNeedsReconnect ? 'error small' : 'muted small'}>
-              Google · {gmailNeedsReconnect ? 'Needs reconnect' : 'Connected'}
+              Google · {t(gmailNeedsReconnect ? 'Needs reconnect' : 'Connected')}
             </div>
           </div>
           <div className="account-actions">
-            <button onClick={() => show('gmail')} disabled={pending}>{gmailNeedsReconnect ? 'Reconnect' : 'Manage Google'}</button>
+            <button onClick={() => show('gmail')} disabled={pending}>{t(gmailNeedsReconnect ? 'Reconnect' : 'Manage Google')}</button>
           </div>
         </div>
       )}
@@ -199,40 +203,40 @@ export function Integrations({ dataPermissions, accounts, instances, clientId, o
       }}>
         <div className="integration-header">
           <h3 id={title} ref={heading} tabIndex={-1}>
-            {TITLES[step]}
+            {t(TITLES[step])}
           </h3>
-          <button onClick={() => dialog.current?.close()} disabled={pending}>Close</button>
+          <button onClick={() => dialog.current?.close()} disabled={pending}>{t("Close")}</button>
         </div>
 
         {step === 'catalogue' && (
           <div className="integration-catalogue">
             <button className="integration-option" onClick={openMicrosoft}>
               <strong>Microsoft 365</strong>
-              <span>Teams chats, Outlook Inbox and Outlook Calendar</span>
+              <span>{t("Teams chats, Outlook Inbox and Outlook Calendar")}</span>
             </button>
-            <button className="integration-option" onClick={() => setStep('gmail')} disabled={!mac}>
+            {!STORE_BUILD && <button className="integration-option" onClick={() => setStep('gmail')} disabled={!mac}>
               <strong>Google</strong>
-              <span>{mac ? 'Gmail Inbox for the last seven days and today’s Google Calendar' : 'Requires the macOS helper'}</span>
-            </button>
-            {!mac && <div className="small"><GmailSetupLink /></div>}
+              <span>{t(mac ? 'Gmail Inbox for the last seven days and today’s Google Calendar' : 'Requires the macOS helper')}</span>
+            </button>}
+            {!STORE_BUILD && !mac && <div className="small"><GmailSetupLink /></div>}
             <button className="integration-option" onClick={() => setStep('github')}>
               <strong>GitHub</strong>
-              <span>{githubNotificationsSource.description}</span>
+              <span>{t(githubNotificationsSource.description)}</span>
             </button>
             <button className="integration-option" onClick={() => {
               chooseAccount(paymentAccounts[0]?.accountId ?? '');
               setStep('payments');
             }}>
-              <strong>{paymentsDueSource.name}</strong>
-              <span>{paymentsDueSource.description}</span>
+              <strong>{t(paymentsDueSource.name)} {STORE_BUILD && <span className="tag">{t('Experimental')}</span>}</strong>
+              <span>{t(paymentsDueSource.description)}</span>
             </button>
             {standaloneSources.map((source) => (
               <button className="integration-option" key={source.id} onClick={() => {
                 onAddSource(source);
-                finish(`${source.name} added. Choose Save to enable it.`);
+                finish(t('{name} added. Choose Save to enable it.', { name: t(source.name) }));
               }}>
-                <strong>{source.name}</strong>
-                <span>{source.description}</span>
+                <strong>{t(source.name)}</strong>
+                <span>{t(source.description)}</span>
               </button>
             ))}
           </div>
@@ -244,7 +248,7 @@ export function Integrations({ dataPermissions, accounts, instances, clientId, o
             added={instances.some((instance) => instance.sourceId === githubNotificationsSource.id)}
             onAdd={() => {
               onAddSource(githubNotificationsSource);
-              finish('GitHub Notifications added. Choose Save to enable it.');
+              finish(t('GitHub Notifications added. Choose Save to enable it.'));
             }}
             onBack={() => setStep('catalogue')}
           />
@@ -252,10 +256,10 @@ export function Integrations({ dataPermissions, accounts, instances, clientId, o
 
         {step === 'payments' && (
           <>
-            <p className="small muted">Выберите личный аккаунт. Источник читает найденные письма и передаёт в модель короткие фрагменты и данные платежа, если у модели есть разрешение на это.</p>
+            <p className="small muted">{t("Select a personal mailbox. Downlink reads matching messages and shares excerpts and payment fields only when permitted.")}</p>
             {paymentAccounts.length ? (
               <label className="field">
-                <span className="label">Аккаунт</span>
+                <span className="label">{t("Account")}</span>
                 <select value={selectedAccountId} onChange={(event) => chooseAccount(event.target.value)}>
                   {paymentAccounts.map((account) => (
                     <option key={account.accountId} value={account.accountId}>
@@ -264,41 +268,42 @@ export function Integrations({ dataPermissions, accounts, instances, clientId, o
                   ))}
                 </select>
               </label>
-            ) : <p className="small muted">Подключите Gmail или Microsoft 365. Для уже добавленного аккаунта источник доступен в настройках.</p>}
+            ) : <p className="small muted">{t(STORE_BUILD ? "Connect Microsoft 365 to add a payment source." : "Connect Gmail or Microsoft 365 to add a payment source.")}</p>}
             <div className="account-actions">
               <button className="primary" disabled={!paymentAccounts.some(({ accountId }) => accountId === selectedAccountId)} onClick={() => {
-                onAddSource(paymentsDueSource, { account: selectedAccountId });
-                finish('Источник «Ждёт оплаты» добавлен. Нажмите Save, чтобы включить его.');
-              }}>Добавить источник</button>
-              <button onClick={() => setStep('catalogue')}>Назад</button>
+                onAddSource(paymentsDueSource, { account: selectedAccountId }, !STORE_BUILD);
+                finish(t('{name} added. Choose Save to enable it.', { name: t(paymentsDueSource.name) }));
+              }}>{t("Add source")}</button>
+              <button onClick={() => setStep('catalogue')}>{t("Back")}</button>
             </div>
           </>
         )}
 
-        {step === 'gmail' && (
+        {!STORE_BUILD && step === 'gmail' && (
           <>
             {gmail && <p>{gmail.label}</p>}
-            <p>Connect one account to read Gmail Inbox messages from the last seven days and today’s events from your primary Google Calendar. Requires the macOS helper.</p>
+            <p>{t("Connect one account to read Gmail Inbox messages from the last seven days and today’s events from your primary Google Calendar. Requires the macOS helper.")}</p>
             <p className="small"><GmailSetupLink /></p>
             <div className="account-actions">
               {(!gmail || gmailNeedsReconnect) && (
                 <button className="primary" disabled={pending || !mac} onClick={() => void connectGoogle()}>
-                  {pending ? 'Waiting for Google…' : gmail ? 'Reconnect Google' : 'Sign in with Google'}
+                  {t(pending ? 'Waiting for Google…' : gmail ? 'Reconnect Google' : 'Sign in with Google')}
                 </button>
               )}
               {gmail && !gmailNeedsReconnect && !googleAdded && (
                 <button className="primary" disabled={pending} onClick={() => {
                   onAddGoogle(gmail.accountId);
-                  finish('Google sources added. Choose Save to enable them.');
-                }}>Add Google sources</button>
+                  finish(t('Google sources added. Choose Save to enable them.'));
+                }}>{t("Add Google sources")}</button>
               )}
               {gmail && (
                 <button disabled={pending} onClick={() => void run(async () => {
+                  if (!window.confirm(t('Disconnect account {name}?', { name: gmail.label }))) return;
                   await send({ type: 'disconnect-account', accountId: gmail.accountId });
-                  finish('Google account disconnected.');
-                }, setDialogFeedback)}>Disconnect</button>
+                  finish(t('Google account disconnected.'));
+                }, setDialogFeedback)}>{t("Disconnect")}</button>
               )}
-              <button disabled={pending} onClick={() => { setStep('catalogue'); setDialogFeedback(undefined); }}>Back</button>
+              <button disabled={pending} onClick={() => { setStep('catalogue'); setDialogFeedback(undefined); }}>{t("Back")}</button>
             </div>
           </>
         )}
@@ -306,9 +311,9 @@ export function Integrations({ dataPermissions, accounts, instances, clientId, o
         {step === 'microsoft' && (
           <>
             <label className="field">
-              <span className="label">Account</span>
+              <span className="label">{t("Account")}</span>
               <select value={selectedAccountId} onChange={(event) => chooseAccount(event.target.value)}>
-                {!selectedAccount && <option value={selectedAccountId}>Select an account</option>}
+                {!selectedAccount && <option value={selectedAccountId}>{t("Select an account")}</option>}
                 {connected.map((account) => (
                   <option key={account.accountId} value={account.accountId}>
                     {account.tenantId ? `${account.label} (${account.tenantId})` : account.label}
@@ -318,7 +323,7 @@ export function Integrations({ dataPermissions, accounts, instances, clientId, o
             </label>
             {selectedAccount && (
               <fieldset className="integration-services">
-                <legend>Services</legend>
+                <legend>{t("Services")}</legend>
                 {services.map(({ id, label, added }) => (
                   <label key={id}>
                     <input type="checkbox" checked={added || !unselected.includes(id)} disabled={added} onChange={(event) => {
@@ -326,7 +331,7 @@ export function Integrations({ dataPermissions, accounts, instances, clientId, o
                       setUnselected((current) => checked ? current.filter((value) => value !== id) : [...current, id]);
                     }} />
                     {label}
-                    {added && <span className="muted small">Added</span>}
+                    {added && <span className="muted small">{t("Added")}</span>}
                   </label>
                 ))}
               </fieldset>
@@ -335,10 +340,10 @@ export function Integrations({ dataPermissions, accounts, instances, clientId, o
               <button className="primary" disabled={!selectedAccount || !toAdd.length} onClick={() => {
                 if (!selectedAccount || !toAdd.length) return;
                 onAddMicrosoft(selectedAccount.accountId, toAdd);
-                finish('Microsoft services added. Choose Save to enable them.');
-              }}>Add selected services</button>
-              <button onClick={() => openSignIn()}>Connect another account</button>
-              <button onClick={() => { setStep('catalogue'); setDialogFeedback(undefined); }}>Back</button>
+                finish(t('Microsoft services added. Choose Save to enable them.'));
+              }}>{t("Add selected services")}</button>
+              <button onClick={() => openSignIn()}>{t("Connect another account")}</button>
+              <button onClick={() => { setStep('catalogue'); setDialogFeedback(undefined); }}>{t("Back")}</button>
             </div>
           </>
         )}
@@ -346,36 +351,36 @@ export function Integrations({ dataPermissions, accounts, instances, clientId, o
         {step === 'sign-in' && (
           <>
             {reconnectAccount && <p>Reconnect {reconnectAccount.label}</p>}
-            <p className="small muted">Sign in to grant read-only access to your Microsoft 365 Inbox, Calendar and Teams chats.</p>
+            <p className="small muted">{t("Sign in to grant read-only access to your Microsoft 365 Inbox, Calendar and Teams chats.")}</p>
             <label className="field">
-              <span className="label">Microsoft Entra application (client) ID</span>
+              <span className="label">{t("Microsoft Entra application (client) ID")}</span>
               <input value={clientDraft} onChange={(event) => setClientDraft(event.target.value)} disabled={pending} />
             </label>
             <label className="field">
-              <span className="label">OAuth redirect URI</span>
+              <span className="label">{t("OAuth redirect URI")}</span>
               <input value={redirect} readOnly />
             </label>
             <p className="small muted">
-              <a href="https://learn.microsoft.com/en-us/entra/identity-platform/quickstart-register-app" target="_blank" rel="noreferrer">Register an app in Microsoft Entra</a>
+              <a href="https://learn.microsoft.com/en-us/entra/identity-platform/quickstart-register-app" target="_blank" rel="noreferrer">{t("Register an app in Microsoft Entra")}</a>
             </p>
             {clientId && clientDraft.trim().toLowerCase() !== clientId && (
-              <p className="small muted">Changing the application ID requires reconnecting the other Microsoft accounts.</p>
+              <p className="small muted">{t("Changing the application ID requires reconnecting the other Microsoft accounts.")}</p>
             )}
             <div className="account-actions">
               <button className="primary" onClick={() => void connect()} disabled={pending || !clientDraft.trim()}>
-                {reconnectAccount ? 'Reconnect account' : 'Sign in with Microsoft'}
+                {reconnectAccount ? 'Reconnect account' : t('Sign in with Microsoft')}
               </button>
               <button onClick={() => void run(async () => {
                 await navigator.clipboard.writeText(redirect);
                 setDialogFeedback({ text: 'Redirect URI copied.' });
-              }, setDialogFeedback)} disabled={pending}>Copy redirect URI</button>
+              }, setDialogFeedback)} disabled={pending}>{t("Copy redirect URI")}</button>
               <button onClick={() => {
                 if (connected.length) openMicrosoft();
                 else setStep('catalogue');
                 setDialogFeedback(undefined);
-              }} disabled={pending}>Back</button>
+              }} disabled={pending}>{t("Back")}</button>
             </div>
-            {reconnectAccount && <p className="small"><button className="link" onClick={() => openSignIn()} disabled={pending}>Connect a different account</button></p>}
+            {reconnectAccount && <p className="small"><button className="link" onClick={() => openSignIn()} disabled={pending}>{t("Connect a different account")}</button></p>}
           </>
         )}
         <Notice feedback={dialogFeedback} />

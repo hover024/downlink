@@ -1,10 +1,9 @@
-import type { BriefItem } from '../../core/types';
-import { collectGithubNotifications } from '../../sources/github-notifications';
-import { readOnlyFetch } from '../read-only-fetch';
-import { loadSettings } from '../storage';
-import { getGithubRevision, saveGithubReviews } from './accounts';
-import { getGithubAccessToken } from './github-account';
-import { GITHUB_SOURCE_ID } from './github-config';
+import type { BriefItem } from '../core/types';
+import { collectGithubNotifications } from './github-notifications';
+import { readOnlyFetch } from '../lib/read-only-fetch';
+import { getGithubRevision, loadSettings, saveGithubReviews } from '../lib/storage';
+import { getGithubAccessToken } from '../lib/oauth/github-account';
+import { GITHUB_SOURCE_ID } from '../lib/oauth/github-config';
 
 export interface GithubReviews {
   checkedAt: string;

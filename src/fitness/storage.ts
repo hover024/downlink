@@ -1,8 +1,10 @@
+import { STORAGE_KEYS } from '../lib/storage-keys';
+import { writeStorage } from '../lib/storage';
 import { browser } from 'wxt/browser';
 import type { GarminCard, StravaCard } from './models';
 
-export const GARMIN_CARD = 'garminFitnessCard';
-export const STRAVA_CARD = 'stravaFitnessCard';
+export const GARMIN_CARD = STORAGE_KEYS.garminCard;
+export const STRAVA_CARD = STORAGE_KEYS.stravaCard;
 export type FitnessCards = { [GARMIN_CARD]?: GarminCard; [STRAVA_CARD]?: StravaCard };
 
 export async function readFitnessCard<K extends keyof FitnessCards>(key: K): Promise<FitnessCards[K]> {
@@ -19,9 +21,9 @@ export function watchFitnessCard<K extends keyof FitnessCards>(key: K, callback:
 }
 
 export async function saveStravaCard(card: StravaCard): Promise<void> {
-  await browser.storage.local.set({ [STRAVA_CARD]: card });
+  await writeStorage(() => browser.storage.local.set({ [STRAVA_CARD]: card }));
 }
 
 export async function clearStravaCard(): Promise<void> {
-  await browser.storage.local.remove(STRAVA_CARD);
+  await writeStorage(() => browser.storage.local.remove(STRAVA_CARD));
 }

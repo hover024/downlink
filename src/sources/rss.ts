@@ -42,6 +42,21 @@ function feedUrl(value: string): URL {
 }
 
 class FeedXml extends DomHandler {
+  private positions: Parameters<DomHandler['onparserinit']>[0] | undefined;
+
+  constructor(private readonly xml: string) { super(null, { xmlMode: true }); }
+
+  override onparserinit(parser: Parameters<DomHandler['onparserinit']>[0]) {
+    this.positions = parser;
+    super.onparserinit(parser);
+  }
+
+  override onclosetag(_name?: string, implied?: boolean) {
+    const end = this.positions?.endIndex ?? 0;
+    if (implied && this.xml.slice(end - 1, end + 1) !== '/>') throw new Error('The feed XML ended before a tag closed.');
+    super.onclosetag();
+  }
+
   override onopentag(name: string, attributes: Record<string, string>) {
     if (this.tagStack.length > 64) throw new Error('The feed XML is nested too deeply.');
     super.onopentag(name, attributes);
@@ -57,7 +72,7 @@ function localName(name: string): string {
   return name.slice(name.lastIndexOf(':') + 1);
 }
 
-function plainHtml(value: string): string {
+function plainHtml(value: string, decodeEntities = true): string {
   const parts: string[] = [];
   let hidden = 0;
   const parser = new Parser({
@@ -67,7 +82,7 @@ function plainHtml(value: string): string {
       if (HIDDEN_CONTENT.has(localName(name))) hidden--;
       if (!hidden && BLOCK_TAGS.has(localName(name))) parts.push(' ');
     },
-  });
+  }, { decodeEntities });
   parser.end(value.slice(0, 16_384));
   return parts.join('');
 }
@@ -82,7 +97,8 @@ function preview(element: Element | undefined, htmlByDefault: boolean, limit: nu
   if (type && !htmlByDefault && type !== 'text' && type !== 'html' && type !== 'xhtml' && !type.startsWith('text/')) return '';
   const content = type === 'xhtml' || element.children.some(DomUtils.isTag)
     ? plainHtml(DomUtils.getInnerHTML(element, { xmlMode: true }))
-    : type === 'html' || type === 'text/html' || htmlByDefault ? plainHtml(text(element)) : text(element);
+    : type === 'html' || type === 'text/html' || htmlByDefault
+      ? plainHtml(text(element), element.children.every((node) => node.type === 'cdata')) : text(element);
   return content.replace(/\s+/gu, ' ').trim().slice(0, limit);
 }
 
@@ -104,25 +120,28 @@ function itemLimit(value: number): number {
   return Number.isFinite(count) && count > 0 ? Math.min(MAX_ITEMS, Math.floor(count) || 1) : DEFAULT_ITEMS;
 }
 
-/** Parse a bounded RSS 2.0 or Atom feed without opening any URL from its XML. */
+/** Parse a bounded RSS or Atom feed without opening any URL from its XML. */
 export function parseFeed(xml: string, url: URL, maxItems: number): BriefItem[] {
-  const handler = new FeedXml(null, { xmlMode: true });
+  const handler = new FeedXml(xml);
   new Parser(handler, { xmlMode: true }).end(xml);
   const roots = handler.dom.filter(DomUtils.isTag);
   const root = roots[0];
   if (roots.length !== 1 || !root) throw new Error('The response is not an RSS or Atom feed.');
-  const atom = localName(root.name) === 'feed' && atomName(root, root);
-  const channel = atom ? root : root.name === 'rss' && root.children.find(
-    (node): node is Element => DomUtils.isTag(node) && node.name === 'channel',
+  const name = localName(root.name).toLowerCase();
+  const atom = name === 'feed' && atomName(root, root);
+  const rdf = name === 'rdf';
+  const channel = atom || rdf ? root : name === 'rss' && root.children.find(
+    (node): node is Element => DomUtils.isTag(node) && node.name.toLowerCase() === 'channel',
   );
   if (!channel) throw new Error('The response is not an RSS or Atom feed.');
 
   const seenIds = new Set<string>();
   const seenUrls = new Set<string>();
   const items: BriefItem[] = [];
-  const fields = (element: Element, name: string) => element.children.filter(
+  const fields = (element: Element, fieldName: string) => element.children.filter(
     (node): node is Element => DomUtils.isTag(node) &&
-      (atom ? localName(node.name) === name && atomName(node, root) : node.name === name),
+      (atom ? localName(node.name).toLowerCase() === fieldName.toLowerCase() && atomName(node, root)
+        : node.name.toLowerCase() === fieldName.toLowerCase()),
   );
   for (const entry of fields(channel, atom ? 'entry' : 'item').slice(0, MAX_ENTRIES)) {
     const field = (name: string) => fields(entry, name)[0];

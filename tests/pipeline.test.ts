@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { describeGeneration } from '../src/core/brief-refresh';
+import { describeGeneration } from '../src/lib/brief-feedback';
 import { modelDestination } from '../src/core/host-permissions';
 import { runPipeline } from '../src/core/pipeline';
 import { defaultSettings, normalizeSettings, type Settings } from '../src/core/settings';
@@ -25,7 +25,8 @@ const broken: Source = { ...calendar, id: 'broken', collect: async () => Promise
 const calendarInstance: SourceInstance = { instanceId: 'w', sourceId: 'cal', label: 'Work', enabled: true, privacy: 'full', config: {} };
 
 function settingsWith(overrides: Partial<Settings>): Settings {
-  return { ...defaultSettings(), modelConsent: true, provider: { id: 'fake', apiKey: 'k', model: 'm' }, ...overrides };
+  const provider = overrides.provider ?? { id: 'fake', apiKey: 'k', model: 'm' };
+  return { ...defaultSettings(), modelConsent: true, provider, modelBinding: modelDestination(provider), ...overrides };
 }
 
 function fakeProvider(answer: unknown): LLMProvider & { generate: ReturnType<typeof vi.fn> } {
@@ -135,7 +136,7 @@ describe('runPipeline', () => {
     expect(requestLimits(fetch.mock.calls)).toEqual([10_000, 16_000]);
     expect(result).toMatchObject({
       document: null, llmRetried: true,
-      llmError: 'Сводка не поместилась в лимит ответа. Увеличьте Max output tokens в настройках или отключите часть источников',
+      llmError: 'output_truncated',
       groups: [{ itemIds: ['w:a', 'w:b'] }],
     });
     expect(result.items.map(({ id }) => id)).toEqual(['w:a', 'w:b']);
@@ -159,7 +160,7 @@ describe('runPipeline', () => {
     });
     expect(requestLimits(fetch.mock.calls)).toEqual([8_000]);
     expect(result.llmRetried).toBeUndefined();
-    expect(result.llmError).toBe('Model access changed.');
+    expect(result.llmError).toBe('permission_denied');
   });
 
   it('redacts labels, IDs, titles and URLs while retaining local references for redacted items', async () => {
@@ -200,7 +201,7 @@ describe('runPipeline', () => {
     expect(provider.generate).not.toHaveBeenCalled();
     expect(res.document).toBeNull();
     expect(res.items).toHaveLength(2);
-    expect(res.llmError).toMatch(/API key/);
+    expect(res.llmError).toBe('no_api_key');
   });
 
   it('shows raw items without a model error when sharing is off', async () => {
@@ -246,21 +247,21 @@ describe('runPipeline', () => {
     });
     expect(fetchImpl).not.toHaveBeenCalled();
     expect(summarize(blocked)).toEqual({
-      message: 'No request sent to Claude. Review data permissions for Downlink in Settings.',
+      message: 'No request sent to Claude. Model sharing permissions or settings changed. Check Settings and try again.',
       warning: true,
     });
 
     fetchImpl.mockRejectedValueOnce(new TypeError('Network unavailable'));
     const unavailable = await runPipeline(settings, deps);
     expect(summarize(unavailable)).toEqual({
-      message: 'Tried to reach Claude. No response received. Network unavailable',
+      message: 'Tried to reach Claude. No response received. The provider could not be reached. Check the API address and your connection.',
       warning: true,
     });
 
     fetchImpl.mockResolvedValueOnce(Response.json({ error: { message: 'Invalid key' } }, { status: 401 }));
     const rejected = await runPipeline(settings, deps);
     expect(summarize(rejected)).toEqual({
-      message: 'Claude replied, but the AI summary could not be generated. Anthropic API 401: Invalid key',
+      message: 'Claude replied, but the AI summary could not be generated. The provider denied access. Check the API key and model permissions.',
       warning: true,
     });
 
@@ -285,7 +286,7 @@ describe('runPipeline', () => {
     expect(vi.mocked(provider.generate).mock.calls[0]?.[0].signal?.aborted).toBe(true);
     expect(res.document).toBeNull();
     expect(res.items).toHaveLength(2);
-    expect(res.llmError).toMatch(/AI model timed out/);
+    expect(res.llmError).toBe('model_timeout');
   });
 
   it('reports a malformed model answer instead of crashing', async () => {
@@ -294,7 +295,30 @@ describe('runPipeline', () => {
       { sources: { cal: calendar }, providers: { fake: fakeProvider({ nope: true }) }, fetch, now },
     );
     expect(res.document).toBeNull();
-    expect(res.llmError).toMatch(/headline/);
+    expect(res.llmError).toBe('invalid_model_response');
+  });
+
+  it('does not send an identical retry after the maximum output limit', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(async () => truncatedResponse());
+    const result = await runPipeline({ ...anthropicSettings(), briefMaxTokens: 16_000 }, {
+      sources: { cal: calendar }, providers: { anthropic: anthropicProvider }, fetch, now,
+    });
+    expect(requestLimits(fetch.mock.calls)).toEqual([16_000]);
+    expect(result.llmRetried).toBeUndefined();
+    expect(result.llmError).toBe('output_truncated');
+    expect(result.items).toHaveLength(2);
+  });
+
+  it('preserves the key but does not send anything to a destination that was not confirmed', async () => {
+    const provider = fakeProvider(goodAnswer);
+    const settings = normalizeSettings(settingsWith({
+      sources: [calendarInstance], modelBinding: JSON.stringify(['fake', 'https://approved.example.test']),
+      provider: { id: 'fake', model: 'm', apiKey: 'fixture-key', baseUrl: 'https://new.example.test' },
+    }));
+    expect(settings.provider.apiKey).toBe('fixture-key');
+    const result = await runPipeline(settings, { sources: { cal: calendar }, providers: { fake: provider }, fetch, now });
+    expect(provider.generate).not.toHaveBeenCalled();
+    expect(result.llmError).toBe('destination_unconfirmed');
   });
 
   it('times out slow sources', async () => {

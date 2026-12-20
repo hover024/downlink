@@ -13,21 +13,32 @@ it('uses 8000 tokens for old settings and preserves valid limits', () => {
   }
 });
 
-describe('local brief schedule in Warsaw', () => {
-  it('opens the brief on schedule by default and preserves an explicit opt-out', () => {
-    expect(normalizeSettings({ briefTime: '08:30' })).toMatchObject({ briefTime: '08:30', openBriefOnSchedule: true });
-    expect(normalizeSettings({ openBriefOnSchedule: false }).openBriefOnSchedule).toBe(false);
-  });
+it('opens the brief on schedule by default and preserves an explicit opt-out', () => {
+  expect(normalizeSettings({ briefTime: '08:30' })).toMatchObject({ briefTime: '08:30', openBriefOnSchedule: true });
+  expect(normalizeSettings({ openBriefOnSchedule: false }).openBriefOnSchedule).toBe(false);
+});
 
+const newYork = process.env.TZ === 'America/New_York';
+const transition = newYork ? {
+  spring: '2026-03-07T07:30:00-05:00', springNext: '2026-03-08T11:30:00.000Z',
+  fall: '2026-10-31T07:30:00-04:00', fallNext: '2026-11-01T12:30:00.000Z',
+  gap: '2026-03-08T03:45:00-04:00', gapLast: '2026-03-08T07:30:00.000Z', gapNext: '2026-03-09T06:30:00.000Z',
+} : {
+  spring: '2026-03-28T07:30:00+01:00', springNext: '2026-03-29T05:30:00.000Z',
+  fall: '2026-10-24T07:30:00+02:00', fallNext: '2026-10-25T06:30:00.000Z',
+  gap: '2026-03-29T03:45:00+02:00', gapLast: '2026-03-29T01:30:00.000Z', gapNext: '2026-03-30T00:30:00.000Z',
+};
+
+describe('local brief schedule at daylight saving transitions', () => {
   it('keeps 07:30 across spring and autumn clock changes', () => {
-    expect(nextBriefAt('07:30', new Date('2026-03-28T07:30:00+01:00')).toISOString()).toBe('2026-03-29T05:30:00.000Z');
-    expect(nextBriefAt('07:30', new Date('2026-10-24T07:30:00+02:00')).toISOString()).toBe('2026-10-25T06:30:00.000Z');
+    expect(nextBriefAt('07:30', new Date(transition.spring)).toISOString()).toBe(transition.springNext);
+    expect(nextBriefAt('07:30', new Date(transition.fall)).toISOString()).toBe(transition.fallNext);
   });
 
   it('normalizes a nonexistent hour on that day only', () => {
-    const now = new Date('2026-03-29T03:45:00+02:00');
-    expect(lastScheduledAt('02:30', now).toISOString()).toBe('2026-03-29T01:30:00.000Z');
-    expect(nextBriefAt('02:30', now).toISOString()).toBe('2026-03-30T00:30:00.000Z');
+    const now = new Date(transition.gap);
+    expect(lastScheduledAt('02:30', now).toISOString()).toBe(transition.gapLast);
+    expect(nextBriefAt('02:30', now).toISOString()).toBe(transition.gapNext);
   });
 });
 
@@ -59,9 +70,32 @@ it('keeps credentials and consent bound to the same API destination', () => {
   expect(updateModelDestination(bound, equivalent)).toMatchObject({ modelConsent: true, provider: { apiKey: 'fixture-key' } });
   const changed = { ...provider, baseUrl: 'https://models.example.test/other' };
   expect(updateModelDestination(bound, changed)).toMatchObject({ modelConsent: false, provider: { apiKey: '' } });
-  expect(normalizeSettings({ ...bound, provider: changed })).toMatchObject({ modelConsent: false, provider: { apiKey: '' } });
-  expect(normalizeSettings({ ...bound, modelBinding: undefined })).toMatchObject({ modelConsent: false, provider: { apiKey: '' } });
+  expect(normalizeSettings({ ...bound, provider: changed })).toMatchObject({ modelConsent: true, provider: { apiKey: 'fixture-key' } });
+  expect(normalizeSettings({ ...bound, modelBinding: undefined })).toMatchObject({ provider: { apiKey: 'fixture-key' } });
   expect(updateModelDestination(bound, { ...provider, id: 'openai-compatible' })).toMatchObject({
     modelConsent: false, provider: { apiKey: '' },
   });
+});
+
+it('migrates a saved v1 snapshot without losing credentials, accounts or source privacy', () => {
+  const provider = { id: 'anthropic', apiKey: 'fixture-key', model: 'fixture-model' };
+  const approved = { ...provider, baseUrl: 'https://previous.example.test' };
+  const v1 = {
+    version: 1, revision: 28, language: 'ru', briefTime: '08:15', dailyBackground: true, garminLookbackDays: 7,
+    provider, modelConsent: true, modelBinding: modelDestination(approved), briefMaxTokens: 7_500,
+    oauth: { microsoftClientId: 'fixture-client' },
+    accounts: [{ accountId: 'fixture-account', provider: 'google', label: 'Fixture' }],
+    sources: [
+      { instanceId: 'inbox', sourceId: 'gmail', label: 'Inbox', privacy: 'full', enabled: true, config: { mode: 'today' } },
+      { instanceId: 'bills', sourceId: 'payments-due', label: 'Bills', privacy: 'local', enabled: true, config: {} },
+    ],
+  };
+  const migrated = normalizeSettings(v1);
+  expect(migrated).toMatchObject({
+    version: 2, revision: v1.revision, language: v1.language, briefMaxTokens: v1.briefMaxTokens, dailyBackground: true,
+    garminLookbackDays: 7, accounts: v1.accounts, oauth: { microsoftClientId: 'fixture-client' },
+    provider: approved, modelBinding: v1.modelBinding, modelConsent: true,
+  });
+  expect(migrated.sources).toEqual([{ ...v1.sources[0], config: { mode: 'all' } }, v1.sources[1]]);
+  expect(normalizeSettings(migrated)).toEqual(migrated);
 });

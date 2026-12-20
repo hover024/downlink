@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { buildUserPrompt } from '../src/core/prompt';
 import { eventsInRange } from '../src/sources/ics';
 
 const ics = `BEGIN:VCALENDAR
@@ -65,25 +66,41 @@ describe('eventsInRange', () => {
   const from = new Date('2026-12-15T00:00:00+01:00');
   const to = new Date('2026-12-16T00:00:00+01:00');
 
-  it('expands recurrences, applies exceptions, drops cancelled and out-of-range events', () => {
-    const items = eventsInRange(ics, from, to);
+  it('expands recurrences, applies exceptions, drops cancelled and out-of-range events', async () => {
+    const items = await eventsInRange(ics, from, to);
     expect(items.map((i) => i.title)).toEqual(['Day off', 'Daily standup (moved)', 'Sprint review']);
   });
 
-  it('resolves VTIMEZONE so the moved standup lands at 11:30 Warsaw time', () => {
-    const moved = eventsInRange(ics, from, to).find((i) => i.title.includes('moved'))!;
+  it('resolves VTIMEZONE so the moved standup lands at 11:30 Warsaw time', async () => {
+    const moved = (await eventsInRange(ics, from, to)).find((i) => i.title.includes('moved'))!;
     expect(moved.start).toBe('2026-12-15T10:30:00.000Z');
   });
 
-  it('keeps location and all-day flags', () => {
-    const items = eventsInRange(ics, from, to);
+  it('keeps location and all-day flags', async () => {
+    const items = await eventsInRange(ics, from, to);
     expect(items.find((i) => i.title === 'Sprint review')?.detail).toBe('Teams');
     expect(items.find((i) => i.title === 'Day off')?.allDay).toBe(true);
   });
 
-  it('includes regular occurrences on other days', () => {
-    const items = eventsInRange(ics, new Date('2026-12-14T00:00:00+01:00'), new Date('2026-12-15T00:00:00+01:00'));
+  it('includes regular occurrences on other days', async () => {
+    const items = await eventsInRange(ics, new Date('2026-12-14T00:00:00+01:00'), new Date('2026-12-15T00:00:00+01:00'));
     expect(items.map((i) => i.title)).toEqual(['Daily standup']);
     expect(items[0]?.start).toBe('2026-12-14T09:00:00.000Z');
+  });
+
+  it('uses stable hashed IDs and drops unsafe event links before prompting', async () => {
+    const calendar = ics.replace('UID:holiday', 'UID:private\\n## Fixture marker\nURL:javascript:invalid');
+    const events = await eventsInRange(calendar, from, to);
+    const event = events.find(({ title }) => title === 'Day off')!;
+    expect(event.id).toMatch(/^[a-f0-9]{64}$/);
+    expect(event.url).toBeUndefined();
+    expect((await eventsInRange(calendar, from, to)).find(({ title }) => title === 'Day off')?.id).toBe(event.id);
+    const prompt = buildUserPrompt({
+      now: from, timeZone: 'Europe/Warsaw', language: 'en', persona: '',
+      groups: [{ label: 'Calendar', redacted: false, items: [event] }],
+    });
+    expect(prompt).not.toContain('private');
+    expect(prompt).not.toContain('## Fixture marker');
+    expect(prompt).toContain(`id="${event.id}"`);
   });
 });

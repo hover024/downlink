@@ -11,6 +11,7 @@ interface TeamsConfig {
 
 interface ChatMessage {
   id: string;
+  messageType?: string;
   createdDateTime: string;
   from?: { user?: { id?: string; displayName?: string } } | null;
   body?: { content?: string; contentType?: string };
@@ -62,7 +63,8 @@ export function mapUnreadChatMessages(chat: Chat, messages: ChatMessage[], myId:
   const cutoff = lastRead(chat);
   return messages.flatMap((message) => {
     const sender = message.from?.user;
-    if (message.deletedDateTime || sender?.id === myId || !(Date.parse(message.createdDateTime) > cutoff)) return [];
+    if (message.messageType !== 'message' || message.deletedDateTime || !sender?.id || sender.id === myId
+      || !(Date.parse(message.createdDateTime) > cutoff)) return [];
     return [{
       id: `${chat.id}:${message.id}`,
       sourceId: 'teams-chats',

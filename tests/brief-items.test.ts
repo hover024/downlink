@@ -2,7 +2,8 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { BriefBullet, BriefItem, BriefResult } from '../src/core/types';
-import { mailText, paymentPresentation } from '../src/entrypoints/brief/brief-items';
+import { mailText } from '../src/entrypoints/brief/brief-items';
+import { paymentPresentation } from '../src/sources/payments/presentation';
 import { MailList, PaymentsCard } from '../src/entrypoints/brief/SourceLists';
 
 const sample: BriefItem = {
@@ -22,7 +23,7 @@ const brief: BriefResult = {
   document: {
     headline: '',
     sections: [
-      { title: 'Ждёт оплаты', bullets: [paymentBullet, mailBullet] },
+      { ...{ kind: 'payments-due' }, title: 'Ждёт оплаты', bullets: [paymentBullet, mailBullet] },
       { title: 'Inbox', bullets: [paymentBullet, mailBullet] },
     ],
   },
@@ -53,7 +54,7 @@ describe('payment presentation', () => {
   });
 
   it('recognizes an empty configured group and preserves summary notes about regular inbox items', () => {
-    const sections = [{ title: 'Ждет оплаты', bullets: [mailBullet] }];
+    const sections = [{ title: 'Ждет оплаты', kind: 'payments-due', bullets: [mailBullet] }];
     const emptyResult: BriefResult = {
       ...brief,
       items: [mail],

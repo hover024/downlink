@@ -1,0 +1,17 @@
+export const STORAGE_KEYS = {
+  settings: 'settings',
+  brief: 'brief',
+  briefRefresh: 'briefRefresh',
+  status: 'status',
+  oauthReconnect: 'oauthReconnect',
+  tokens: 'tokens',
+  githubConnection: 'githubConnection',
+  githubReviews: 'githubReviews',
+  githubDeviceAttempt: 'githubDeviceAttempt',
+  garminCredentials: 'garminPersonalCredentials',
+  garminCard: 'garminFitnessCard',
+  stravaCard: 'stravaFitnessCard',
+  paidPayments: 'paidPayments',
+  briefLayout: 'briefLayout',
+  dailyBackground: 'dailyBackground',
+} as const;

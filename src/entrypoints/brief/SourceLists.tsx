@@ -1,24 +1,23 @@
+import { textFor } from '../../i18n/text';
+import { useText } from '../../i18n/language';
+import { mailCopy } from '../../i18n/mail';
 import { useState } from 'react';
 import type { BriefLanguage } from '../../core/brief-language';
+import { httpsLink } from '../../core/https-link';
 import type { BriefBullet, BriefItem } from '../../core/types';
 import { mailText } from './brief-items';
 
 const MAIL_PAGE_SIZE = 6;
-const listCopy = {
-  en: { unread: 'Unread', preview: 'Preview', more: 'More messages', less: 'Show fewer', noSubject: 'No subject' },
-  ru: { unread: 'Непрочитано', preview: 'Фрагмент письма', more: 'Показать ещё', less: 'Свернуть список', noSubject: 'Без темы' },
-  pl: { unread: 'Nieprzeczytane', preview: 'Podgląd', more: 'Więcej wiadomości', less: 'Pokaż mniej', noSubject: 'Bez tematu' },
-  uk: { unread: 'Непрочитано', preview: 'Уривок листа', more: 'Ще листи', less: 'Згорнути список', noSubject: 'Без теми' },
-  de: { unread: 'Ungelesen', preview: 'Vorschau', more: 'Weitere Nachrichten', less: 'Weniger anzeigen', noSubject: 'Kein Betreff' },
-  es: { unread: 'Sin leer', preview: 'Vista previa', more: 'Más mensajes', less: 'Mostrar menos', noSubject: 'Sin asunto' },
-  fr: { unread: 'Non lu', preview: 'Aperçu', more: 'Plus de messages', less: 'Afficher moins', noSubject: 'Sans objet' },
-};
 
 export function SummaryBullet({ bullet, items }: { bullet: BriefBullet; items: ReadonlyMap<string, BriefItem> }) {
-  const link = bullet.itemIds?.map((id) => items.get(id)?.url).find(Boolean);
+  const t = useText();
+  const link = bullet.itemIds?.length === 1 ? httpsLink(items.get(bullet.itemIds[0]!)?.url) : undefined;
   return (
     <li className={`bullet ${bullet.priority}`}>
-      {link ? <a href={link} target="_blank" rel="noreferrer">{bullet.text}</a> : bullet.text}
+      {bullet.priority === 'high' && <span className="sr-only">{t('Important')}. </span>}
+      {link ? (
+        <><a href={link} target="_blank" rel="noreferrer">{bullet.text}</a> <span className="small muted">({new URL(link).hostname})</span></>
+      ) : bullet.text}
     </li>
   );
 }
@@ -35,7 +34,7 @@ function MessageTitle({ title, url }: { title: string; url?: string }) {
 
 export function MailList({ items, language }: { items: BriefItem[]; language: BriefLanguage }) {
   const [expanded, setExpanded] = useState(false);
-  const copy = listCopy[language];
+  const copy = mailCopy[language];
   const format = new Intl.DateTimeFormat(language, { month: 'short', day: 'numeric' });
   const ordered = [...items].sort((a, b) => (b.start ?? '').localeCompare(a.start ?? ''));
   const visible = expanded ? ordered : ordered.slice(0, MAIL_PAGE_SIZE);
@@ -79,12 +78,13 @@ export function PaymentsCard({ items, notes, byId, local, language, onMarkPaid }
   language: BriefLanguage;
   onMarkPaid?: (item: BriefItem) => void;
 }) {
+  const t = textFor(language);
   const receivedDate = new Intl.DateTimeFormat(language, { month: 'short', day: 'numeric' });
   const dueFormat = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeZone: 'UTC' });
   const amountFormat = new Intl.NumberFormat(language, { maximumFractionDigits: 2 });
   return (
     <section className="card payments-card">
-      <h2>Ждёт оплаты{local && <span className="tag">только локально</span>}</h2>
+      <h2>{t('Payments due')}{local && <span className="tag">{t("local only")}</span>}</h2>
       <div className="source-list">
         {items.length > 0 ? (
           <ul>
@@ -95,8 +95,8 @@ export function PaymentsCard({ items, notes, byId, local, language, onMarkPaid }
               const pdf = typeof item.meta?.attachmentNames === 'string' && /\.pdf(?:,|$)/i.test(item.meta.attachmentNames);
               const details = [
                 typeof amount === 'number' ? `${amountFormat.format(amount)} ${currency ?? ''}`.trim() : '',
-                due && Number.isFinite(due.getTime()) ? `${overdue ? 'Просрочено с' : 'Оплатить до'} ${dueFormat.format(due)}` : '',
-                confidence === 'low' ? `Сумма и срок не найдены в тексте${pdf ? ' · Есть PDF' : ''}` : '',
+                due && Number.isFinite(due.getTime()) ? `${overdue ? t('Overdue since') : t('Pay by')} ${dueFormat.format(due)}` : '',
+                confidence === 'low' ? `${t('The message has no amount or due date')}${pdf ? ' · ' + t('PDF attached') : ''}` : '',
               ].filter(Boolean);
               return (
                 <li className="source-list-row payment-row" key={item.id}>
@@ -104,20 +104,20 @@ export function PaymentsCard({ items, notes, byId, local, language, onMarkPaid }
                     <MessageTitle title={title} url={item.url} />
                     {details.length > 0 && <strong className={`payment-details small${overdue ? ' overdue' : ''}`}>{details.join(' · ')}</strong>}
                     {sender && <div className="mail-sender small muted">{sender}</div>}
-                    {preview && <details className="source-preview small"><summary>Фрагмент письма</summary><p>{preview}</p></details>}
+                    {preview && <details className="source-preview small"><summary>{t("Preview")}</summary><p>{preview}</p></details>}
                   </div>
                   <div className="payment-actions">
                     <MessageDate start={item.start} format={receivedDate} />
-                    {onMarkPaid && <button className="mark-paid small" aria-label={`Оплачено: ${title}`} onClick={() => onMarkPaid(item)}>Оплачено</button>}
+                    {onMarkPaid && <button className="mark-paid small" aria-label={`${t('Paid')}: ${title}`} onClick={() => onMarkPaid(item)}>{t("Paid")}</button>}
                   </div>
                 </li>
               );
             })}
           </ul>
-        ) : <p className="source-empty small muted">Счетов к оплате нет.</p>}
+        ) : <p className="source-empty small muted">{t("No payments due.")}</p>}
         {notes.length > 0 && (
           <details className="source-preview payment-notes small">
-            <summary>Дополнения из сводки</summary>
+            <summary>{t("Notes from the summary")}</summary>
             <ul>{notes.map((bullet, index) => <SummaryBullet key={index} bullet={bullet} items={byId} />)}</ul>
           </details>
         )}

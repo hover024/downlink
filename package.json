@@ -1,11 +1,13 @@
 {
   "name": "downlink",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "A new-tab brief from your calendar, inbox, weather and reminders, with an offline demo.",
   "private": true,
   "type": "module",
   "license": "MIT",
-  "engines": { "node": "^22.13.0 || ^24.0.0 || >=26.0.0" },
+  "engines": {
+    "node": "^22.13.0 || ^24.0.0 || >=26.0.0"
+  },
   "author": "Mikhail Tamashuk",
   "repository": {
     "type": "git",
@@ -18,21 +20,26 @@
     "build:firefox": "wxt build -b firefox",
     "zip": "wxt zip",
     "zip:firefox": "wxt zip -b firefox",
+    "zip:store": "WXT_PUBLIC_STORE_BUILD=true wxt zip",
+    "zip:store:firefox": "WXT_PUBLIC_STORE_BUILD=true wxt zip -b firefox",
+    "check:store": "node scripts/check-store.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:coverage": "vitest run --coverage --coverage.reporter=text-summary --coverage.reporter=html",
     "test:watch": "vitest",
     "postinstall": "wxt prepare"
   },
   "dependencies": {
+    "csv-parse": "^6.2.1",
     "htmlparser2": "^10.1.0",
     "ical.js": "^2.2.1",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1",
-    "csv-parse": "^6.2.1"
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
+    "@vitest/coverage-v8": "5.1.2",
     "@wxt-dev/module-react": "^1.2.2",
     "typescript": "^5.9.3",
     "vitest": "^5.1.2",

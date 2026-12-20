@@ -1,0 +1,5 @@
+{
+  "extensionName": { "message": "Downlink — AI Morning Brief" },
+  "extensionDescription": { "message": "Start your day with a browser brief from your calendar, inbox, weather and reminders. Try the demo without an account." },
+  "openExtension": { "message": "Open Downlink" }
+}

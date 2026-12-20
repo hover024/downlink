@@ -1,3 +1,6 @@
+import { STORE_BUILD } from '../../core/store-build';
+import { UiLanguage } from '../../i18n/language';
+import { textFor } from '../../i18n/text';
 import { backgroundTheme } from '../../core/background-theme';
 import { GARMIN_CARD, STRAVA_CARD } from '../../fitness/storage';
 import { useFitnessCard } from '../../fitness/use-card';
@@ -6,24 +9,25 @@ import { useEffect, useMemo, useState } from 'react';
 import type { BriefLanguage } from '../../core/brief-language';
 import type { BriefRefresh } from '../../core/brief-refresh';
 import { localDateKey } from '../../core/dates';
-import type { Account, BriefItem, BriefResult } from '../../core/types';
+import type { Account, BriefItem } from '../../core/types';
 import { isDailyForecast } from '../../core/weather-forecast';
+import { modelErrorMessage } from '../../i18n/model-error';
 import type { BackgroundResult } from '../../lib/daily-background';
 import { send } from '../../lib/messages';
-import type { GithubReviews } from '../../lib/oauth/github-reviews';
-import { paymentPresentation } from './brief-items';
+import type { GithubReviews } from '../../sources/github-reviews';
+import type { BriefPanels } from './source-panels';
+import { Clock, useBriefDate } from './Clock';
 import { briefClockFormat } from './clock-format';
 import { demoBackground, sampleGarmin } from './demo';
 import { BRIEF_LAYOUTS, normalizeBriefLayout, type BriefLayout } from './layout';
-import { MailList, PaymentsCard, SummaryBullet } from './SourceLists';
+import { MailList, SummaryBullet } from './SourceLists';
 import { WeatherPanel } from './WeatherPanel';
 
 interface Props {
-  brief: BriefResult | null;
+  panels: BriefPanels;
   demo: boolean;
   language: BriefLanguage;
   garminLookback?: number;
-  paymentSources: ReadonlySet<string>;
   layout: BriefLayout;
   onChangeLayout: (layout: BriefLayout) => void;
   dailyBackground: boolean;
@@ -37,29 +41,18 @@ interface Props {
   reviewError?: string;
   checkingReviews: boolean;
   onCheckReviews?: () => void;
-  onMarkPaid?: (item: BriefItem) => void;
   onToggleDemo: () => void;
   onRefresh: () => void;
   onOpenSettings: () => void;
 }
 
-function useClock() {
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => {
-    const t = setInterval(() => setNow(new Date()), 15_000);
-    return () => clearInterval(t);
-  }, []);
-  return now;
-}
-
-const time = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-
-function RawItem({ item }: { item: BriefItem }) {
+function RawItem({ item, time, language }: { item: BriefItem; time: (value: string) => string; language: BriefLanguage }) {
+  const t = textFor(language);
   const when = item.start && !item.allDay && item.kind === 'event' ? time(item.start) : null;
-  const left = typeof item.meta?.daysLeft === 'number' ? `${item.meta.daysLeft} d` : null;
+  const left = typeof item.meta?.daysLeft === 'number' ? t('{days} d', { days: item.meta.daysLeft }) : null;
   return (
     <li className="raw-item">
-      <span className="raw-when">{when ?? left ?? '·'}</span>
+      {(when || left) && <span className="raw-when">{when ?? left}</span>}
       <span>
         {item.url ? (
           <a href={item.url} target="_blank" rel="noreferrer">
@@ -75,27 +68,33 @@ function RawItem({ item }: { item: BriefItem }) {
 }
 
 export function BriefView({
-  brief, demo, language, garminLookback, paymentSources, layout, onChangeLayout, dailyBackground, displayLocale,
+  panels, demo, language, garminLookback, layout, onChangeLayout, dailyBackground, displayLocale,
   configured, running, reconnectAccounts, refreshError, refresh,
-  reviews, reviewError, checkingReviews, onCheckReviews, onMarkPaid, onToggleDemo, onRefresh, onOpenSettings,
+  reviews, reviewError, checkingReviews, onCheckReviews, onToggleDemo, onRefresh, onOpenSettings,
 }: Props) {
-  const now = useClock();
+  const { brief } = panels;
+  const t = textFor(language);
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const now = useBriefDate(zone);
   const clock = useMemo(() => briefClockFormat(displayLocale, zone), [displayLocale, zone]);
+  const time = (value: string | number) => {
+    const date = new Date(value);
+    return Number.isFinite(date.getTime()) ? clock.time(date) : '—';
+  };
   const day = localDateKey(now, zone);
-  const photoTheme = backgroundTheme(brief, day, zone);
+  const photoTheme = STORE_BUILD ? undefined : backgroundTheme(brief, day, zone);
   const garmin = useFitnessCard(GARMIN_CARD);
   const strava = useFitnessCard(STRAVA_CARD);
   const [background, setBackground] = useState<BackgroundResult>({});
   const [changingPhoto, setChangingPhoto] = useState(false);
-  const photo = demo ? demoBackground : dailyBackground ? background.photo : undefined;
+  const photo = demo ? demoBackground : !STORE_BUILD && dailyBackground ? background.photo : undefined;
 
   useEffect(() => {
-    if (!dailyBackground || demo) return;
+    if (STORE_BUILD || !dailyBackground || demo) return;
     let active = true;
     void send({ type: 'daily-background', change: false }).then(
       (result) => { if (active) setBackground(result); },
-      () => { if (active) setBackground({ error: 'Downlink could not load a background photo.' }); },
+      () => { if (active) setBackground({ error: t('Downlink could not load a background photo.') }); },
     );
     return () => { active = false; };
   }, [day, dailyBackground, demo, photoTheme]);
@@ -105,7 +104,7 @@ export function BriefView({
     try {
       setBackground(await send({ type: 'daily-background', change: true }));
     } catch {
-      setBackground((current) => ({ ...current, error: 'Downlink could not load a background photo.' }));
+      setBackground((current) => ({ ...current, error: t('Downlink could not load a background photo.') }));
     } finally {
       setChangingPhoto(false);
     }
@@ -115,42 +114,53 @@ export function BriefView({
   const refreshFailed = !demo && Boolean(refresh?.errors.length);
   const usingLastBrief = refreshFailed && Boolean(brief?.groups.length) && brief?.generatedAt !== refresh?.attemptedAt;
   const byId = new Map((brief?.items ?? []).map((i) => [i.id, i]));
-  const payments = paymentPresentation(brief, paymentSources);
-  const showPayments = payments.groupIds.size > 0 || payments.items.length > 0;
 
   // Keep the outcome visible for successful sources that found nothing.
   const forecasts = brief && Number.isFinite(Date.parse(brief.generatedAt)) && localDateKey(new Date(brief.generatedAt), zone) === day
     ? brief.items.filter(isDailyForecast) : [];
+  const errors = [...new Map([...(brief?.errors ?? []), ...(refresh?.errors ?? [])]
+    .map((error) => [error.instanceId, error])).values()];
+  const warnings = demo ? [] : [...new Set([
+    ...(!STORE_BUILD && dailyBackground && background.error ? [t(background.error)] : []),
+    ...reconnectAccounts.map((account) => t('Reconnect {name}.', { name: account.label })),
+    ...(refreshError ? [t(refreshError)] : []),
+    ...(refreshFailed ? [t(usingLastBrief ? 'Showing the last successful brief. The latest refresh failed.' : 'The brief could not be refreshed.')] : []),
+    ...(refreshFailed && refresh?.retryAt ? [t('Downlink will retry at {time}.', { time: time(refresh.retryAt) })] : []),
+    ...(brief?.llmError ? [t('Summary') + ': ' + modelErrorMessage(brief.llmError, language)] : []),
+    ...errors.map(({ label, message }) => t(label) + ': ' + t(message)),
+  ])];
   const forecastIds = new Set(forecasts.map(({ id }) => id));
-  const rawGroups = (brief?.groups ?? []).filter((group) => !payments.groupIds.has(group.instanceId)
+  const rawGroups = (brief?.groups ?? []).filter((group) => !panels.hiddenGroups.has(group.instanceId)
     && (!doc || group.privacy === 'local' || group.itemIds.length === 0))
     .flatMap((group) => {
       const itemIds = group.itemIds.filter((id) => !forecastIds.has(id));
       return itemIds.length || !group.itemIds.length ? [{ ...group, itemIds }] : [];
     });
+  const emptyGroups = rawGroups.filter(({ itemIds }) => !itemIds.some((id) => byId.has(id)));
   const weatherPanel = forecasts.length > 0 ? (
     <div className="weather-stack">
       {forecasts.map((forecast) => <WeatherPanel key={forecast.id} forecast={forecast} clock={clock} now={now} timeZone={zone} />)}
     </div>
   ) : null;
   const reviewPanel = !demo && (reviews || reviewError) ? (
-    <section className="card review-card" aria-label="GitHub review requests">
-      <h2>GitHub review requests <span className="tag">local only</span></h2>
+    <section className="card review-card" aria-label={t("GitHub review requests")}>
+      <h2>{t('GitHub review requests')} <span className="tag">{t("local only")}</span></h2>
       {reviewError && <p className="problems small" role="alert">{reviewError}</p>}
       {reviews?.items.length ? (
-        <ul>{reviews.items.map((item) => <RawItem key={item.id} item={item} />)}</ul>
-      ) : reviews && <p className="source-empty small muted">No unread review requests.</p>}
-      {reviews && <div className="small muted">Checked {time(reviews.checkedAt)}</div>}
+        <ul>{reviews.items.map((item) => <RawItem key={item.id} item={item} time={time} language={language} />)}</ul>
+      ) : reviews && <p className="source-empty small muted">{t("No unread review requests.")}</p>}
+      {reviews && <div className="small muted">{t('Checked at {time}', { time: time(reviews.checkedAt) })}</div>}
     </section>
   ) : null;
-  const fitnessPanel = demo || garmin || strava
+  const fitnessPanel = !STORE_BUILD && (demo || garmin || strava)
     ? <FitnessPanel garmin={demo ? sampleGarmin(now, zone) : garmin} strava={demo ? undefined : strava}
         now={now} zone={zone} language={language} lookback={garminLookback} demo={demo} />
     : null;
   const showSidebar = layout === 'dashboard' && Boolean(weatherPanel || reviewPanel || fitnessPanel)
-    && Boolean(doc || rawGroups.length || showPayments);
+    && Boolean(doc || rawGroups.length || panels.panels);
 
   return (
+    <UiLanguage language={language}>
     <main className={photo ? 'page with-photo' : 'page'} data-layout={layout}>
       {photo && (
         <div className="brief-backdrop" aria-hidden="true">
@@ -158,52 +168,40 @@ export function BriefView({
         </div>
       )}
       <header className="top">
-        <div lang={clock.locale}>
-          <div className="date">{clock.date(now)}</div>
-          <div className="clock">{clock.time(now)}</div>
-        </div>
-        <nav className="actions" aria-label="Brief actions">
-          {(demo || !empty) && <button onClick={onToggleDemo}>{demo ? 'Exit demo' : 'Try demo'}</button>}
+        <Clock format={clock} />
+        <nav className="actions" aria-label={t("Brief actions")}>
+          {(demo || !empty) && <button onClick={onToggleDemo}>{demo ? t('Exit demo') : t('Try demo')}</button>}
           {!demo && (
-            <button onClick={onRefresh} disabled={running || !configured} title="Collect data and write a new brief">
-              {running ? 'Updating…' : 'Refresh'}
+            <button onClick={onRefresh} disabled={running || !configured} title={t("Collect data and write a new brief")}>
+              {running ? t('Updating…') : t('Refresh')}
             </button>
           )}
           {!demo && onCheckReviews && (
             <button onClick={onCheckReviews} disabled={checkingReviews}>
-              {checkingReviews ? 'Checking reviews…' : 'Check for reviews'}
+              {checkingReviews ? t('Checking reviews…') : t('Check for reviews')}
             </button>
           )}
-          {!demo && dailyBackground && (
+          {!STORE_BUILD && !demo && dailyBackground && (
             <button disabled={changingPhoto} onClick={() => void changePhoto()}>
-              {changingPhoto ? 'Finding photo…' : 'Change photo'}
+              {changingPhoto ? t('Finding photo…') : t('Change photo')}
             </button>
           )}
           <label className="layout-control">
-            <span>Layout</span>
+            <span>{t("Layout")}</span>
             <select value={layout} onChange={(event) => onChangeLayout(normalizeBriefLayout(event.target.value))}>
-              {Object.entries(BRIEF_LAYOUTS).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+              {Object.entries(BRIEF_LAYOUTS).map(([id, name]) => <option key={id} value={id}>{t(name)}</option>)}
             </select>
           </label>
-          <button onClick={onOpenSettings}>Settings</button>
+          <button className={demo ? "primary" : undefined} onClick={onOpenSettings}>{t(demo ? "Set up Downlink" : "Settings")}</button>
         </nav>
       </header>
 
-      {demo && <p className="demo-label small">Demo · Sample data</p>}
-      {!demo && dailyBackground && background.error && <p role="status" className="background-status small">{background.error}</p>}
-
-      {!demo && reconnectAccounts.length > 0 && (
-        <aside className="problems small" aria-label="Account connections">
-          {reconnectAccounts.map((account) => <div key={account.accountId}>Reconnect {account.label}.</div>)}
-          <button onClick={onOpenSettings}>Manage accounts</button>
-        </aside>
-      )}
-      {!demo && refreshError && <p className="problems small" role="alert">{refreshError}</p>}
-      {refreshFailed && (
-        <aside className="problems small" role="status">
-          <div>{usingLastBrief ? 'Showing the last successful brief. The latest refresh failed.' : 'The brief could not be refreshed.'}</div>
-          {refresh?.retryAt && <div>Downlink will retry at {time(new Date(refresh.retryAt).toISOString())}.</div>}
-          {usingLastBrief && refresh?.errors.map((error) => <div key={error.instanceId}>{error.label}: {error.message}</div>)}
+      {demo && <p className="demo-label small">{t("Demo · Sample data")}</p>}
+      {doc?.headline && <h1 className="headline">{doc.headline}</h1>}
+      {warnings.length > 0 && (
+        <aside className="problems small brief-warnings" role="status" aria-label={t('Brief status')}>
+          <ul>{warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul>
+          {reconnectAccounts.length > 0 && <button onClick={onOpenSettings}>{t('Manage accounts')}</button>}
         </aside>
       )}
       {!showSidebar && reviewPanel}
@@ -211,18 +209,18 @@ export function BriefView({
 
       {!demo && empty && (
         <section className="empty">
-          <h1>Your morning brief lives here.</h1>
-          <p className="muted">Open a sample brief or set up your own calendar, inbox, weather and reminders.</p>
+          <h1>{t("Your morning brief lives here.")}</h1>
+          <p className="muted">{t("Open a sample brief or set up your own calendar, inbox, weather and reminders.")}</p>
           <div className="actions">
-            <button className="primary" onClick={onToggleDemo}>Try demo</button>
-            <button onClick={onOpenSettings}>Set up Downlink</button>
+            <button className="primary" onClick={onToggleDemo}>{t("Try demo")}</button>
+            <button onClick={onOpenSettings}>{t("Set up Downlink")}</button>
           </div>
         </section>
       )}
 
       {configured && !brief && (
         <section className="empty">
-          <p className="muted">{running ? 'Writing your first brief…' : 'No brief yet.'}</p>
+          <p className="muted">{running ? t('Writing your first brief…') : t('No brief yet.')}</p>
         </section>
       )}
 
@@ -230,9 +228,8 @@ export function BriefView({
         <div className="brief-stream">
           {doc && (
             <article className="brief">
-              {doc.headline && <h1 className="headline">{doc.headline}</h1>}
               <div className="sections">
-                {payments.sections.map((s, si) => (
+                {panels.sections.map((s, si) => (
                   <section key={si} className="card">
                     <h2>{s.title}</h2>
                     <ul>
@@ -244,43 +241,32 @@ export function BriefView({
             </article>
           )}
 
-          {(showPayments || rawGroups.length > 0) && (
+          {(panels.panels || rawGroups.length > 0) && (
             <div className="sections raw">
-              {showPayments && (
-                <PaymentsCard items={payments.items} notes={payments.notes} local={payments.local} byId={byId}
-                  language={language} onMarkPaid={onMarkPaid} />
-              )}
-              {rawGroups.map((g) => {
+              {panels.panels}
+              {rawGroups.filter((group) => !emptyGroups.includes(group)).map((g) => {
                 const items = g.itemIds.flatMap((id) => byId.get(id) ?? []);
                 const mail = items.length > 0 && items.every(({ sourceId }) => sourceId === 'gmail' || sourceId === 'm365-mail');
                 return (
                   <section key={g.instanceId} className={mail ? 'card mail-card' : 'card'}>
                     <h2>
-                      {g.label}
-                      {g.privacy === 'local' && <span className="tag">local only</span>}
+                      {t(g.label)}
+                      {g.privacy === 'local' && <span className="tag">{t("local only")}</span>}
                     </h2>
-                    {items.length === 0 ? <p className="source-empty small muted">No matching items.</p>
-                      : mail ? <MailList items={items} language={language} />
-                      : <ul>{items.map((item) => <RawItem key={item.id} item={item} />)}</ul>}
+                    {mail ? <MailList items={items} language={language} />
+                      : <ul>{items.map((item) => <RawItem key={item.id} item={item} time={time} language={language} />)}</ul>}
                   </section>
                 );
               })}
             </div>
           )}
-
-          {brief && (brief.errors.length > 0 || brief.llmError) && (
-            <aside className="problems small">
-              {brief.llmError && <div>Summary: {brief.llmError}</div>}
-              {brief.errors.map((e) => (
-                <div key={e.instanceId}>
-                  {e.label}: {e.message}
-                </div>
-              ))}
-            </aside>
+          {emptyGroups.length > 0 && (
+            <p className="source-empty small muted">{t('No matching items.')} {emptyGroups.map(({ label }) => t(label)).join(' · ')}</p>
           )}
+
         </div>
         {showSidebar && (
-          <aside className="brief-sidebar" aria-label="Weather, reviews and fitness">
+          <aside className="brief-sidebar" aria-label={t("Weather, reviews and fitness")}>
             {weatherPanel}
             {reviewPanel}
             {fitnessPanel}
@@ -291,10 +277,10 @@ export function BriefView({
 
       {brief && !demo && (
         <footer className="meta small muted">
-          {refreshFailed && !usingLastBrief ? 'Attempted' : 'Updated'} {time(brief.generatedAt)}
+          {t(refreshFailed && !usingLastBrief ? 'Attempted' : 'Updated')} {time(brief.generatedAt)}
           {brief.model && <> · {brief.model}</>}
-          {brief.usage && <> · {brief.usage.inputTokens + brief.usage.outputTokens} tokens</>}
-          {brief.llmRetried && <> · Retried after the output limit was reached</>}
+          {brief.usage && <> · {t('{count} tokens', { count: brief.usage.inputTokens + brief.usage.outputTokens })}</>}
+          {brief.llmRetried && <> · {t('Retried after the output limit was reached')}</>}
         </footer>
       )}
       {photo && (
@@ -306,5 +292,6 @@ export function BriefView({
         </div>
       )}
     </main>
+    </UiLanguage>
   );
 }

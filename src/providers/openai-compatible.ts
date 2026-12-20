@@ -1,4 +1,5 @@
 import { modelBaseUrl } from '../core/host-permissions';
+import { HttpError } from '../core/http-error';
 import { OutputTruncatedError } from '../core/output-truncated-error';
 import type { LLMProvider } from '../core/types';
 
@@ -49,7 +50,7 @@ export const openAICompatibleProvider: LLMProvider = {
       }),
     });
 
-    if (!res.ok) throw new Error(`LLM API ${res.status}: ${await res.text().catch(() => res.statusText)}`);
+    if (!res.ok) throw new HttpError(res.status, `LLM API ${res.status}: ${await res.text().catch(() => res.statusText)}`);
 
     const body = (await res.json()) as ChatResponse;
     const choice = body.choices?.[0];

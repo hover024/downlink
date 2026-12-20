@@ -1,3 +1,4 @@
+import { gmailHeader, type GmailHeader } from './gmail-headers';
 import type { BriefItem } from '../core/types';
 import type { SourceIntegration } from './integration';
 import { GMAIL_ORIGIN } from '../lib/oauth/google-config';
@@ -16,21 +17,19 @@ interface GmailMetadata {
   labelIds?: string[];
   internalDate?: string;
   snippet?: string;
-  payload?: { headers?: { name: string; value: string }[] };
+  payload?: { headers?: GmailHeader[] };
 }
 
 const baseUrl = `${GMAIL_ORIGIN}/gmail/v1/users/me`;
 
 function item(mail: GmailMetadata): BriefItem {
-  const headers = mail.payload?.headers ?? [];
-  const header = (name: string) => headers.find((entry) => entry.name.toLowerCase() === name)?.value.trim();
   const received = new Date(Number(mail.internalDate));
   return {
     id: mail.id,
     sourceId: 'gmail',
     kind: 'message',
-    title: header('subject')?.slice(0, 180) || '(no subject)',
-    detail: [header('from')?.slice(0, 180), mail.snippet?.trim().slice(0, 300)].filter(Boolean).join(' — ') || undefined,
+    title: gmailHeader(mail.payload?.headers, 'subject')?.slice(0, 180) || '(no subject)',
+    detail: [gmailHeader(mail.payload?.headers, 'from')?.slice(0, 180), mail.snippet?.trim().slice(0, 300)].filter(Boolean).join(' — ') || undefined,
     start: Number.isFinite(received.getTime()) ? received.toISOString() : undefined,
     meta: { unread: mail.labelIds?.includes('UNREAD') ?? false },
   };

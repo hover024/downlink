@@ -18,7 +18,7 @@ vi.mock('wxt/browser', () => ({
     },
   },
 }));
-vi.mock('../src/lib/storage', () => ({ loadBrief: mocks.loadBrief, loadSettings: mocks.loadSettings }));
+vi.mock('../src/lib/storage', () => ({ loadBrief: mocks.loadBrief, loadSettings: mocks.loadSettings, writeStorage: (work: () => Promise<unknown>) => work() }));
 vi.mock('../src/lib/data-consent', () => ({ requireSiteAccess: async () => {} }));
 vi.mock(import('../src/lib/wikimedia-background'), async (original) => ({
   ...await original(),

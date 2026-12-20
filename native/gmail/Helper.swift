@@ -145,22 +145,25 @@ private func send(_ request: URLRequest) async throws -> Data {
     return data
 }
 
-private func exchange(_ credentials: Credentials, _ fields: [String: String], initial: Bool) async throws -> Tokens {
+private func exchange(_ credentials: Credentials, _ fields: [String: String]) async throws -> Tokens {
     var request = URLRequest(url: URL(string: "https://oauth2.googleapis.com/token")!, timeoutInterval: 12)
     request.httpMethod = "POST"
     request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
     let values = fields.merging(["client_id": credentials.client_id, "client_secret": credentials.client_secret]) { _, new in new }
     request.httpBody = form(values.map { URLQueryItem(name: $0.key, value: $0.value) })
     let tokens = try JSONDecoder().decode(Tokens.self, from: await send(request))
-    let allowed = Set(["openid", "email", "https://www.googleapis.com/auth/userinfo.email", gmailScope, calendarScope])
-    let granted = Set((tokens.scope ?? "").split(separator: " ").map(String.init))
-    if (initial || tokens.scope != nil) && (!granted.contains(gmailScope) || !granted.contains(calendarScope) || !granted.isSubset(of: allowed)) {
-        throw HelperError("Reconnect Google and grant Downlink read-only access to Gmail and Google Calendar.", reconnect: true)
-    }
     guard tokens.token_type.lowercased() == "bearer", !tokens.access_token.isEmpty else {
         throw HelperError("Google did not return a valid access token.")
     }
     return tokens
+}
+
+private func requireReadOnlyScopes(_ tokens: Tokens) throws {
+    let allowed = Set(["openid", "email", "https://www.googleapis.com/auth/userinfo.email", gmailScope, calendarScope])
+    let granted = Set((tokens.scope ?? "").split(separator: " ").map(String.init))
+    guard granted.contains(gmailScope), granted.contains(calendarScope), granted.isSubset(of: allowed) else {
+        throw HelperError("Reconnect Google and grant Downlink read-only access to Gmail and Google Calendar.", reconnect: true)
+    }
 }
 
 private func base64URL(_ value: Data) -> String {
@@ -191,7 +194,8 @@ private func connect(_ credentials: Credentials, expected: String?) async throws
     }
     let code = try callback.waitForCode(state: state)
     let tokens = try await exchange(credentials, ["grant_type": "authorization_code", "code": code,
-                                    "redirect_uri": callback.redirect.absoluteString, "code_verifier": verifier], initial: true)
+                                    "redirect_uri": callback.redirect.absoluteString, "code_verifier": verifier])
+    try requireReadOnlyScopes(tokens)
     guard let refresh = tokens.refresh_token, !refresh.isEmpty else {
         throw HelperError("Google did not grant offline access. Reconnect and allow Gmail access.")
     }
@@ -236,13 +240,20 @@ private func execute(_ request: Request) async throws -> Reply {
         guard let grant: GoogleGrant = try Keychain.read("account"), grant.accountId == request.accountId else {
             throw HelperError("Connect Gmail in Downlink Settings.", reconnect: true)
         }
-        let tokens = try await exchange(credentials, ["grant_type": "refresh_token", "refresh_token": grant.refreshToken], initial: false)
+        var refresh = grant.refreshToken
+        var tokens = try await exchange(credentials, ["grant_type": "refresh_token", "refresh_token": refresh])
+        if tokens.scope == nil {
+            if let rotated = tokens.refresh_token, !rotated.isEmpty { refresh = rotated }
+            tokens = try await exchange(credentials, ["grant_type": "refresh_token", "refresh_token": refresh])
+        }
+        try requireReadOnlyScopes(tokens)
+        if let rotated = tokens.refresh_token, !rotated.isEmpty { refresh = rotated }
         try Keychain.change {
             guard var active: GoogleGrant = try Keychain.read("account"), active.accountId == grant.accountId else {
                 throw HelperError("Gmail was disconnected. Reconnect in Downlink Settings.", reconnect: true)
             }
-            if let rotated = tokens.refresh_token, !rotated.isEmpty, rotated != grant.refreshToken, active.refreshToken == grant.refreshToken {
-                active.refreshToken = rotated
+            if refresh != grant.refreshToken, active.refreshToken == grant.refreshToken {
+                active.refreshToken = refresh
                 try Keychain.save(active, as: "account")
             }
         }

@@ -1,11 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defaultSettings } from '../src/core/settings';
 import { GITHUB_SOURCE_ID } from '../src/lib/oauth/github-config';
-import { checkGithubReviews } from '../src/lib/oauth/github-reviews';
+import { checkGithubReviews } from '../src/sources/github-reviews';
 
 const fake = vi.hoisted(() => ({ load: vi.fn(), store: vi.fn(), token: vi.fn() }));
-vi.mock('../src/lib/storage', () => ({ loadSettings: fake.load }));
-vi.mock('../src/lib/oauth/accounts', () => ({ getGithubRevision: () => 4, saveGithubReviews: fake.store }));
+vi.mock('../src/lib/storage', () => ({ loadSettings: fake.load, getGithubRevision: () => 4, saveGithubReviews: fake.store }));
 vi.mock('../src/lib/oauth/github-account', () => ({ getGithubAccessToken: fake.token }));
 
 const source = { sourceId: GITHUB_SOURCE_ID, instanceId: 'github-1', label: 'GitHub', enabled: true, privacy: 'local', config: {} };
