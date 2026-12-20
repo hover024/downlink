@@ -13,6 +13,7 @@ export interface Settings {
   /** Free text the model gets as extra guidance: role, priorities, tone. */
   persona: string;
   provider: ProviderSettings;
+  briefMaxTokens: number;
   modelConsent: boolean;
   /** Destination confirmed when the model key or sharing selection was entered. */
   modelBinding?: string;
@@ -22,7 +23,15 @@ export interface Settings {
 }
 
 export const DEFAULT_MODEL = 'claude-sonnet-5-5';
+export const DEFAULT_BRIEF_MAX_TOKENS = 8_000;
+export const MIN_BRIEF_MAX_TOKENS = 1_000;
+export const MAX_BRIEF_MAX_TOKENS = 16_000;
 export const SETTINGS_CONFLICT = 'Settings changed in another tab. Reload saved settings and try again.';
+
+export function isBriefMaxTokens(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value)
+    && value >= MIN_BRIEF_MAX_TOKENS && value <= MAX_BRIEF_MAX_TOKENS;
+}
 
 export function defaultSettings(): Settings {
   return {
@@ -32,6 +41,7 @@ export function defaultSettings(): Settings {
     language: 'en',
     persona: '',
     provider: { id: 'anthropic', apiKey: '', model: DEFAULT_MODEL },
+    briefMaxTokens: DEFAULT_BRIEF_MAX_TOKENS,
     modelConsent: false,
     sources: [],
     accounts: [],
@@ -54,6 +64,7 @@ export function normalizeSettings(raw: unknown): Settings {
     language: s.language ?? base.language,
     persona: s.persona ?? base.persona,
     provider: bound ? provider : { ...provider, apiKey: '' },
+    briefMaxTokens: isBriefMaxTokens(s.briefMaxTokens) ? s.briefMaxTokens : base.briefMaxTokens,
     modelConsent: bound && s.modelConsent === true,
     modelBinding: bound ? destination : undefined,
     sources: Array.isArray(s.sources) ? s.sources : [],

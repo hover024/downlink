@@ -164,6 +164,8 @@ export interface BriefResult {
   groups: { instanceId: string; label: string; privacy: PrivacyMode; itemIds: string[] }[];
   errors: SourceError[];
   llmError?: string;
+  /** True when a truncated model response led to a second request. */
+  llmRetried?: boolean;
   model?: string;
   usage?: LLMUsage;
 }

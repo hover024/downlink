@@ -205,6 +205,7 @@ export function BriefView({
           {refreshFailed && !usingLastBrief ? 'Attempted' : 'Updated'} {time(brief.generatedAt)}
           {brief.model && <> · {brief.model}</>}
           {brief.usage && <> · {brief.usage.inputTokens + brief.usage.outputTokens} tokens</>}
+          {brief.llmRetried && <> · Retried after the output limit was reached</>}
         </footer>
       )}
     </main>

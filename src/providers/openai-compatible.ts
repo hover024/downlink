@@ -1,9 +1,10 @@
 import { modelBaseUrl } from '../core/host-permissions';
+import { OutputTruncatedError } from '../core/output-truncated-error';
 import type { LLMProvider } from '../core/types';
 
 interface ChatResponse {
   model?: string;
-  choices?: { message?: { content?: string | null } }[];
+  choices?: { finish_reason?: string | null; message?: { content?: string | null } }[];
   usage?: { prompt_tokens?: number; completion_tokens?: number };
 }
 
@@ -51,7 +52,9 @@ export const openAICompatibleProvider: LLMProvider = {
     if (!res.ok) throw new Error(`LLM API ${res.status}: ${await res.text().catch(() => res.statusText)}`);
 
     const body = (await res.json()) as ChatResponse;
-    const content = body.choices?.[0]?.message?.content;
+    const choice = body.choices?.[0];
+    if (choice?.finish_reason === 'length') throw new OutputTruncatedError();
+    const content = choice?.message?.content;
     if (!content) throw new Error('Model returned an empty answer');
 
     return {

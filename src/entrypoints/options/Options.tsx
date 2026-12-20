@@ -1,7 +1,7 @@
 import { FitnessSettings } from './FitnessSettings';
 import { useEffect, useId, useState } from 'react';
 import { modelBaseUrl, modelDestination, modelHostPermission } from '../../core/host-permissions';
-import { normalizeSettings, SETTINGS_CONFLICT, updateModelDestination, type Settings } from '../../core/settings';
+import { isBriefMaxTokens, MAX_BRIEF_MAX_TOKENS, MIN_BRIEF_MAX_TOKENS, normalizeSettings, SETTINGS_CONFLICT, updateModelDestination, type Settings } from '../../core/settings';
 import type { Account, PrivacyMode, SettingField, SourceConfig, SourceInstance } from '../../core/types';
 import { send } from '../../lib/messages';
 import { detectDataPermissions, requestDataPermissions } from '../../lib/data-consent';
@@ -194,6 +194,9 @@ export function Options() {
     // Ask for any extra hosts first, while we're still inside the click gesture.
     setSaving(true);
     try {
+      if (!isBriefMaxTokens(settings.briefMaxTokens)) {
+        throw new Error(`Enter a whole number from ${MIN_BRIEF_MAX_TOKENS} to ${MAX_BRIEF_MAX_TOKENS} for Max output tokens.`);
+      }
       if (settings.modelConsent || settings.provider.apiKey) modelBaseUrl(settings.provider);
       const active = settings.sources.filter((s) => s.enabled);
       const needsModel = settings.modelConsent && (provider.keyOptional || Boolean(settings.provider.apiKey))
@@ -337,6 +340,18 @@ export function Options() {
               })}
             />
             <span className="help">Changing the provider or API address clears the key and turns off model sharing.</span>
+          </label>
+          <label className="field">
+            <span className="label">Max output tokens</span>
+            <input
+              type="number"
+              min={MIN_BRIEF_MAX_TOKENS}
+              max={MAX_BRIEF_MAX_TOKENS}
+              step={1}
+              value={Number.isNaN(settings.briefMaxTokens) ? '' : settings.briefMaxTokens}
+              onChange={(e) => update({ briefMaxTokens: e.currentTarget.valueAsNumber })}
+            />
+            <span className="help">The output limit per request. A cut-off reply gets one retry, up to {MAX_BRIEF_MAX_TOKENS} tokens.</span>
           </label>
         </div>
       </section>
