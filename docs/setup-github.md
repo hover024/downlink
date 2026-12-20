@@ -14,6 +14,8 @@ To package a build that opens sign-in directly, set `WXT_PUBLIC_GITHUB_CLIENT_ID
 2. Select **Open GitHub** and enter the displayed code while signed in to the intended account. Keep the Downlink dialog open or reopen it before the code expires.
 3. Back in Downlink, choose **Add GitHub Notifications**, then **Save and generate now**.
 
+Use **Check for reviews** on the new tab to refresh unread review requests during the day. The card stays local and the check leaves the daily brief and model untouched.
+
 To switch accounts or clear access on this device, use **Disconnect GitHub** in the integration dialog. To revoke consent at GitHub, remove the app under **Settings → Applications → Authorized OAuth Apps**. Some organizations restrict access by third-party OAuth Apps. A missing organization notification may require that organization to approve the app. [GitHub Device Flow and token renewal](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps#device-flow) · [Organization OAuth restrictions](https://docs.github.com/en/organizations/managing-oauth-access-to-your-organizations-data/about-oauth-app-access-restrictions)
 
 If you removed Downlink's GitHub site or data permissions in the browser, open **+ Integration → GitHub** and select **Restore GitHub access**. Your existing GitHub connection stays available.

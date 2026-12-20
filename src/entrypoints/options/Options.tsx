@@ -178,6 +178,10 @@ export function Options() {
     list[i] = next;
     update({ sources: list });
   };
+  const changeModelDestination = (next: Settings['provider']) => {
+    const { provider, modelConsent, modelBinding } = updateModelDestination(settings, next);
+    update({ provider, modelConsent, modelBinding });
+  };
 
   const provider = providers[settings.provider.id] ?? providers.anthropic!;
   const reload = async () => {
@@ -296,9 +300,9 @@ export function Options() {
             <span className="label">Provider</span>
             <select
               value={provider.id}
-              onChange={(e) => update(updateModelDestination(settings, {
+              onChange={(e) => changeModelDestination({
                 id: e.target.value, model: providers[e.target.value]!.defaultModel, apiKey: '',
-              }))}
+              })}
             >
               {Object.values(providers).map((p) => (
                 <option key={p.id} value={p.id}>
@@ -328,9 +332,9 @@ export function Options() {
               type="url"
               placeholder={provider.id === 'anthropic' ? 'https://api.anthropic.com' : 'http://localhost:11434/v1'}
               value={settings.provider.baseUrl ?? ''}
-              onChange={(e) => update(updateModelDestination(settings, {
+              onChange={(e) => changeModelDestination({
                 ...settings.provider, baseUrl: e.target.value || undefined,
-              }))}
+              })}
             />
             <span className="help">Changing the provider or API address clears the key and turns off model sharing.</span>
           </label>

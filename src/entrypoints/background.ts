@@ -14,6 +14,7 @@ import {
 } from '../lib/oauth/accounts';
 import { getGithubAccessToken, handleGithubMessage } from '../lib/oauth/github-account';
 import { GITHUB_ACCOUNT_ID, GITHUB_SOURCE_ID } from '../lib/oauth/github-config';
+import { checkGithubReviews } from '../lib/oauth/github-reviews';
 import { readOnlyFetch } from '../lib/read-only-fetch';
 import { loadBrief, loadBriefRefresh, loadSettings, saveStatus } from '../lib/storage';
 import { providers } from '../providers';
@@ -123,6 +124,7 @@ export default defineBackground(() => {
     let job: Promise<void | string | number>;
     switch (message?.type) {
       case 'refresh': job = generate(); break;
+      case 'check-reviews': job = checkGithubReviews(); break;
       case 'save-settings': job = savePreferences(message.settings).then(async (revision) => { await schedule(); return revision; }); break;
       case 'connect-microsoft':
         job = requireDataPermissions(accountData).then(() => connectMicrosoft(message.clientId, message.accountId));

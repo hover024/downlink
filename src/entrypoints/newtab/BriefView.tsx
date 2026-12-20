@@ -4,6 +4,7 @@ import { FitnessPanel } from './FitnessPanel';
 import { useEffect, useState } from 'react';
 import type { BriefRefresh } from '../../core/brief-refresh';
 import type { Account, BriefItem, BriefResult } from '../../core/types';
+import type { GithubReviews } from '../../lib/oauth/github-reviews';
 
 interface Props {
   brief: BriefResult | null;
@@ -13,6 +14,10 @@ interface Props {
   reconnectAccounts: Account[];
   refreshError?: string;
   refresh: BriefRefresh | null;
+  reviews: GithubReviews | null;
+  reviewError?: string;
+  checkingReviews: boolean;
+  onCheckReviews?: () => void;
   onToggleDemo: () => void;
   onRefresh: () => void;
   onOpenSettings: () => void;
@@ -49,7 +54,10 @@ function RawItem({ item }: { item: BriefItem }) {
   );
 }
 
-export function BriefView({ brief, demo, configured, running, reconnectAccounts, refreshError, refresh, onToggleDemo, onRefresh, onOpenSettings }: Props) {
+export function BriefView({
+  brief, demo, configured, running, reconnectAccounts, refreshError, refresh,
+  reviews, reviewError, checkingReviews, onCheckReviews, onToggleDemo, onRefresh, onOpenSettings,
+}: Props) {
   const now = useClock();
   const garmin = useFitnessCard(GARMIN_CARD);
   const strava = useFitnessCard(STRAVA_CARD);
@@ -76,6 +84,11 @@ export function BriefView({ brief, demo, configured, running, reconnectAccounts,
               {running ? 'Updating…' : 'Refresh'}
             </button>
           )}
+          {!demo && onCheckReviews && (
+            <button onClick={onCheckReviews} disabled={checkingReviews}>
+              {checkingReviews ? 'Checking reviews…' : 'Check for reviews'}
+            </button>
+          )}
           <button onClick={onOpenSettings}>Settings</button>
         </nav>
       </header>
@@ -95,6 +108,16 @@ export function BriefView({ brief, demo, configured, running, reconnectAccounts,
           {refresh?.retryAt && <div>Downlink will retry at {time(new Date(refresh.retryAt).toISOString())}.</div>}
           {usingLastBrief && refresh?.errors.map((error) => <div key={error.instanceId}>{error.label}: {error.message}</div>)}
         </aside>
+      )}
+      {!demo && (reviews || reviewError) && (
+        <section className="card review-card" aria-label="GitHub review requests">
+          <h2>GitHub review requests <span className="tag">local only</span></h2>
+          {reviewError && <p className="problems small" role="alert">{reviewError}</p>}
+          {reviews?.items.length ? (
+            <ul>{reviews.items.map((item) => <RawItem key={item.id} item={item} />)}</ul>
+          ) : reviews && <p className="source-empty small muted">No unread review requests.</p>}
+          {reviews && <div className="small muted">Checked {time(reviews.checkedAt)}</div>}
+        </section>
       )}
 
       {!demo && empty && (

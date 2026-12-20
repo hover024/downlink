@@ -4,6 +4,7 @@ import { normalizeSettings, SETTINGS_CONFLICT, type Settings } from '../../core/
 import type { BriefResult } from '../../core/types';
 import { connectGmail, disconnectGmail, GmailHelperError, gmailAccessToken } from './google-local';
 import { GITHUB_SOURCE_ID } from './github-config';
+import type { GithubReviews } from './github-reviews';
 import { authorizeMicrosoft, MicrosoftAuthError, refreshMicrosoft, type MicrosoftTokens } from './microsoft';
 
 interface StoredTokens extends MicrosoftTokens {
@@ -88,6 +89,18 @@ export function dropExpiredGithubBriefData(): Promise<void> {
       githubReviews: null,
     });
     githubRevision++;
+  });
+}
+
+export function saveGithubReviews(reviews: GithubReviews, instanceId: string, revision: number): Promise<boolean> {
+  return writeAccountState(async () => {
+    if (revision !== githubRevision) return false;
+    const { settings } = await loadAccountState();
+    if (!settings.sources.some((source) => source.sourceId === GITHUB_SOURCE_ID && source.instanceId === instanceId && source.enabled)) {
+      return false;
+    }
+    await browser.storage.local.set({ githubReviews: reviews });
+    return true;
   });
 }
 

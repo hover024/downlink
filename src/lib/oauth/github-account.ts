@@ -1,11 +1,10 @@
 import { browser } from 'wxt/browser';
 import { requireDataPermissions, requireSiteAccess } from '../data-consent';
 import { clearAccountBrief, dropExpiredGithubBriefData } from './accounts';
-import { GITHUB_DATA, GITHUB_ORIGINS } from './github-config';
+import { GITHUB_CONNECTION_KEY as CONNECTION, GITHUB_DATA, GITHUB_ORIGINS } from './github-config';
 import { beginDeviceCode, GithubDeviceError, pollDeviceCode, renewGithubToken, type DeviceCode, type GithubToken } from './github-device';
 import type { GithubConnectionStatus, GithubMessage } from './github-messages';
 
-const CONNECTION = 'githubConnection';
 const ATTEMPT = 'githubDeviceAttempt';
 const RECONNECT = 'Reconnect GitHub in Downlink Settings.';
 

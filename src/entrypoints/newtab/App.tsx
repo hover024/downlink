@@ -4,7 +4,10 @@ import type { BriefRefresh } from '../../core/brief-refresh';
 import { normalizeSettings, type Settings } from '../../core/settings';
 import type { BriefResult } from '../../core/types';
 import { send } from '../../lib/messages';
-import { loadBrief, loadBriefRefresh, loadReconnectAccounts, loadSettings, loadStatus, onKeyChange, type RunStatus } from '../../lib/storage';
+import { GITHUB_CONNECTION_KEY, GITHUB_SOURCE_ID } from '../../lib/oauth/github-config';
+import { sendGithub } from '../../lib/oauth/github-messages';
+import type { GithubReviews } from '../../lib/oauth/github-reviews';
+import { loadBrief, loadBriefRefresh, loadGithubReviews, loadReconnectAccounts, loadSettings, loadStatus, onKeyChange, type RunStatus } from '../../lib/storage';
 import { BriefView } from './BriefView';
 import { sampleBrief } from './demo';
 
@@ -17,6 +20,11 @@ export function App() {
   const [loaded, setLoaded] = useState(false);
   const [reconnect, setReconnect] = useState<string[]>([]);
   const [refreshError, setRefreshError] = useState<string>();
+  const [githubConnected, setGithubConnected] = useState(false);
+  const [reviews, setReviews] = useState<GithubReviews | null>(null);
+  const [checkingReviews, setCheckingReviews] = useState(false);
+  const [reviewError, setReviewError] = useState<string>();
+  const githubEnabled = settings?.sources.some((source) => source.sourceId === GITHUB_SOURCE_ID && source.enabled) ?? false;
 
   useEffect(() => {
     void Promise.all([loadBrief(), loadSettings(), loadStatus(), loadReconnectAccounts(), loadBriefRefresh()]).then(([b, s, st, ids, f]) => {
@@ -30,12 +38,33 @@ export function App() {
     const offs = [
       onKeyChange<BriefResult>('brief', setBrief),
       onKeyChange<BriefRefresh | null>('briefRefresh', setRefresh),
+      onKeyChange<GithubReviews | null>('githubReviews', setReviews),
       onKeyChange<RunStatus>('status', (v) => setStatus(v ?? { running: false })),
       onKeyChange<Settings>('settings', (v) => setSettings(normalizeSettings(v))),
       onKeyChange<string[]>('oauthReconnect', (ids) => setReconnect(ids ?? [])),
     ];
     return () => offs.forEach((off) => off());
   }, []);
+
+  useEffect(() => {
+    if (!githubEnabled) {
+      setGithubConnected(false);
+      setReviews(null);
+      setReviewError(undefined);
+      return;
+    }
+    let active = true;
+    const sync = () => {
+      void sendGithub({ type: 'github-status' }).then(
+        ({ connected }) => { if (active) setGithubConnected(connected); },
+        () => { if (active) setGithubConnected(false); },
+      );
+    };
+    const off = onKeyChange(GITHUB_CONNECTION_KEY, sync);
+    sync();
+    void loadGithubReviews().then((result) => { if (active) setReviews(result); });
+    return () => { active = false; off(); };
+  }, [githubEnabled]);
 
   if (!loaded) return null;
 
@@ -50,6 +79,16 @@ export function App() {
       reconnectAccounts={settings?.accounts.filter((account) => reconnect.includes(account.accountId)) ?? []}
       refreshError={refreshError}
       refresh={configured ? refresh : null}
+      reviews={githubEnabled ? reviews : null}
+      reviewError={githubEnabled ? reviewError : undefined}
+      checkingReviews={checkingReviews}
+      onCheckReviews={githubEnabled && githubConnected ? () => {
+        setReviewError(undefined);
+        setCheckingReviews(true);
+        void send({ type: 'check-reviews' })
+          .catch((error: unknown) => setReviewError(error instanceof Error ? error.message : 'GitHub could not check for reviews.'))
+          .finally(() => setCheckingReviews(false));
+      } : undefined}
       onToggleDemo={() => setDemo((current) => current ? null : sampleBrief())}
       onRefresh={() => {
         setRefreshError(undefined);
