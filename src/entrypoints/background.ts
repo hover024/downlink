@@ -6,6 +6,7 @@ import { modelHostPermission } from '../core/host-permissions';
 import { runPipeline } from '../core/pipeline';
 import { nextBriefAt } from '../core/settings';
 import { handleGarminMessage, refreshGarmin } from '../fitness/garmin';
+import { GARMIN_CARD, readFitnessCard, STRAVA_CARD } from '../fitness/storage';
 import type { Message } from '../lib/messages';
 import { requireDataPermissions, requireSiteAccess } from '../lib/data-consent';
 import {
@@ -23,7 +24,30 @@ import { modelData, sourcePermissions } from '../sources/permissions';
 
 const ALARM = 'daily-brief';
 const RETRY_ALARM = 'brief-retry';
+const BRIEF_PAGE = '/brief.html';
 let generation: { revision: number; result: Promise<BriefGenerationFeedback> } | undefined;
+
+async function openBrief() {
+  const url = browser.runtime.getURL(BRIEF_PAGE);
+  const contexts = await browser.runtime.getContexts?.({ contextTypes: ['TAB'], documentUrls: [url], incognito: false });
+  const tab = contexts?.find(({ tabId }) => tabId >= 0);
+  if (tab) {
+    try {
+      await browser.tabs.update(tab.tabId, { active: true });
+      return;
+    } catch {
+      // The tab can be closed after reading the contexts.
+    }
+  }
+  await browser.tabs.create({ url });
+}
+
+async function openScheduledBrief() {
+  const settings = await loadSettings();
+  if (!settings.openBriefOnSchedule) return;
+  const [garmin, strava] = await Promise.all([readFitnessCard(GARMIN_CARD), readFitnessCard(STRAVA_CARD)]);
+  if (settings.sources.some((source) => source.enabled) || garmin || strava) await openBrief();
+}
 
 async function schedule() {
   const settings = await loadSettings();
@@ -108,7 +132,7 @@ async function scheduleRetry() {
 
 export default defineBackground(() => {
   const toolbar = import.meta.env.MANIFEST_VERSION === 3 ? browser.action : browser.browserAction;
-  toolbar.onClicked.addListener(() => browser.tabs.create({ url: browser.runtime.getURL('/newtab.html') }));
+  toolbar.onClicked.addListener(() => { void openBrief().catch(console.error); });
 
   browser.runtime.onInstalled.addListener(async ({ reason }) => {
     await schedule();
@@ -121,7 +145,7 @@ export default defineBackground(() => {
   });
 
   browser.alarms.onAlarm.addListener(async (alarm) => {
-    if (alarm.name === ALARM) await Promise.all([schedule(), catchUp(), refreshGarmin()]);
+    if (alarm.name === ALARM) await Promise.all([schedule(), catchUp(), refreshGarmin(), openScheduledBrief()]);
     else if (alarm.name === RETRY_ALARM) await catchUp();
   });
   browser.runtime.onMessage.addListener(handleGarminMessage);

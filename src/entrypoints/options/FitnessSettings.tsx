@@ -103,7 +103,7 @@ export function FitnessSettings({ dataPermissions }: { dataPermissions: boolean 
         <div className="fitness-actions">
           {!strava && <button onClick={() => void run(async () => {
             await saveStravaCard(createStravaDemo());
-            return 'Example activities are ready on the new tab.';
+            return 'Example activities are ready in the Downlink brief.';
           })} disabled={busy}>Try example data</button>}
           {strava && <button onClick={() => void run(async () => {
             await clearStravaCard();

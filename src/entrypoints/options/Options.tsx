@@ -288,6 +288,11 @@ export function Options() {
             </select>
           </label>
         </div>
+        <label className="consent">
+          <input type="checkbox" checked={settings.openBriefOnSchedule}
+            onChange={(e) => update({ openBriefOnSchedule: e.target.checked })} />
+          <span>Open the brief at this time while the browser is running.</span>
+        </label>
         <label className="field">
           <span className="label">About you</span>
           <textarea
@@ -367,7 +372,7 @@ export function Options() {
             <span className={generation.warning ? 'error' : 'muted'} role={generation.warning ? 'alert' : 'status'}>
               {generation.message}
             </span>
-            {' '}<a href="/newtab.html" target="_blank" rel="noreferrer">Open brief</a>
+            {' '}<a href="/brief.html" target="_blank" rel="noreferrer">Open brief</a>
           </div>
         )}
         {message === SETTINGS_CONFLICT && <button onClick={() => void reload()}>Reload saved settings</button>}

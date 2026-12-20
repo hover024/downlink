@@ -3,6 +3,11 @@ import { defaultSettings, lastScheduledAt, nextBriefAt, normalizeSettings, updat
 import { modelDestination, webHostPermission } from '../src/core/host-permissions';
 
 describe('local brief schedule in Warsaw', () => {
+  it('opens the brief on schedule by default and preserves an explicit opt-out', () => {
+    expect(normalizeSettings({ briefTime: '08:30' })).toMatchObject({ briefTime: '08:30', openBriefOnSchedule: true });
+    expect(normalizeSettings({ openBriefOnSchedule: false }).openBriefOnSchedule).toBe(false);
+  });
+
   it('keeps 07:30 across spring and autumn clock changes', () => {
     expect(nextBriefAt('07:30', new Date('2026-03-28T07:30:00+01:00')).toISOString()).toBe('2026-03-29T05:30:00.000Z');
     expect(nextBriefAt('07:30', new Date('2026-10-24T07:30:00+02:00')).toISOString()).toBe('2026-10-25T06:30:00.000Z');

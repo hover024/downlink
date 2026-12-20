@@ -30,7 +30,7 @@ If you see **Need admin approval**, ask the administrator of the tenant you are 
 3. Use **Connect another account** to add another account in the same or a different tenant. Each entry displays its tenant ID. Use **Add services** next to an account to add a service later. Click **Save and generate now** when ready.
 4. For a live smoke test, leave an inbox email and a Teams chat unread before generating. Confirm they remain unread in Outlook and Teams after collection.
 
-Entra SPA refresh tokens have a 24-hour lifetime from their original issuance. Downlink tries the refresh token first. If it has expired or sign-in is required, Downlink tries silent sign-in using the existing browser session. If the tenant requires interaction or that session is unavailable, the new tab and Settings show **Needs reconnect**. Reconnect from Settings. Scheduled collection never opens an interactive login window. [Microsoft token lifetime and renewal](https://learn.microsoft.com/en-us/entra/identity-platform/scenario-spa-acquire-token).
+Entra SPA refresh tokens have a 24-hour lifetime from their original issuance. Downlink tries the refresh token first. If it has expired or sign-in is required, Downlink tries silent sign-in using the existing browser session. If the tenant requires interaction or that session is unavailable, the brief and Settings show **Needs reconnect**. Reconnect from Settings. Scheduled collection never opens an interactive login window. [Microsoft token lifetime and renewal](https://learn.microsoft.com/en-us/entra/identity-platform/scenario-spa-acquire-token).
 
 Disconnect removes the locally stored tokens. To revoke consent for the application, use your Microsoft account or tenant's own app management.
 

@@ -1,6 +1,6 @@
 # Downlink
 
-**An AI morning brief for your new tab.** Downlink collects your calendar, inbox, weather and reminders, and shows a prioritized brief every time you open a new tab. You choose which sources the model can see.
+**An AI morning brief for your browser.** Downlink collects your calendar, inbox, weather and reminders and opens a prioritized brief at the time you choose. You choose which sources the model can see.
 
 - **Local-first.** Downlink stores your settings and latest brief in the browser. Integrations and the optional model call go directly to the chosen services.
 - **Bring your own key.** Use Claude, an OpenAI-compatible service, or a local Ollama endpoint.
@@ -13,9 +13,7 @@
 1. Install Node 22.13+ in the Node 22 line, or Node 24 LTS. Clone the repo and run `npm ci`.
 2. **Chrome:** run `npm run build`. Open `chrome://extensions`, turn on **Developer mode**, and **Load unpacked** from `.output/chrome-mv3`.
 3. **Zen or Firefox:** run `npm run build:firefox`. Open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on**, and select `.output/firefox-mv2/manifest.json`.
-4. Open a new tab and click **Try demo**. The sample is bundled, starts without credentials, and leaves your settings untouched.
-
-On Zen, set `zen.urlbar.replace-newtab` to `false` in `about:config` if the New Tab command opens the search bar. You can also click the Downlink toolbar icon in either browser. [Zen's new-tab guide](https://docs.zen-browser.app/user-manual/urlbar#enable-legacy-new-tab-mechanism)
+4. Click the Downlink toolbar icon and choose **Try demo**. The sample is bundled, starts without credentials, and leaves your settings untouched.
 
 ![Downlink showing a sample calendar, inbox, weather and reminders](docs/demo.png)
 
@@ -31,15 +29,15 @@ flowchart LR
     D -- local --> G[raw list in UI]
     E --> F[LLM: one call,<br/>structured output]
     F --> H[validated BriefDocument]
-    H --> I[new tab]
+    H --> I[brief tab]
     G --> I
 ```
 
-1. A background script runs at the time you choose, and catches up if the machine was asleep.
+1. A background script runs at the time you choose, and catches up if the machine was asleep. **Open the brief at this time** opens a Downlink tab when the browser is running. Use the toolbar icon to open it any time.
 2. Every enabled source returns normalized `BriefItem`s. A failing or slow source is reported, not fatal.
 3. Items are filtered by each source's privacy mode. `redacted` keeps only kind and times, so the model can say "3 meetings, first at 9:30" without seeing titles.
 4. When you allow model sharing, one LLM call returns a **structured** document (headline, sections and prioritized bullets). Downlink uses Claude's JSON Schema output and validates the result before rendering.
-5. The new tab renders the brief and links back to source items. It can show raw items with model sharing turned off.
+5. The Downlink tab renders the brief and links back to source items. It can show raw items with model sharing turned off.
 
 ## Sources
 
@@ -62,7 +60,7 @@ Gmail and Google Calendar are macOS only, advanced: requires building a native h
 
 ### Fitness cards
 
-The new tab can also show fitness data under **Settings → Fitness**. These cards are stored in the browser and stay outside the AI brief.
+The Downlink tab can also show fitness data under **Settings → Fitness**. These cards are stored in the browser and stay outside the AI brief.
 
 | Card | What it shows | Setup |
 | --- | --- | --- |
@@ -73,7 +71,7 @@ The new tab can also show fitness data under **Settings → Fitness**. These car
 
 **Strava.** Request your [Strava account archive](https://support.strava.com/en-us/articles/15401919-how-do-i-export-my-strava-data), unzip it and select `activities.csv` under **Fitness**. The importer accepts the English activity headers and files up to 12 MB. It keeps only the displayed activity summaries and counts. This is a local file import. [Strava's API policy](https://www.strava.com/legal/api_policy) restricts use of API data in AI applications.
 
-To try the fitness UI without connecting an account, click **Try example data** in the Strava section and open a new tab. The card labels these workouts as examples.
+To try the fitness UI without connecting an account, click **Try example data** in the Strava section and open the Downlink brief. The card labels these workouts as examples.
 
 ## Run in development
 

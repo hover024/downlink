@@ -8,6 +8,7 @@ export interface Settings {
   revision: number;
   /** Local time the brief is generated each day, `HH:MM`. */
   briefTime: string;
+  openBriefOnSchedule: boolean;
   /** Language of the brief, BCP 47 (`ru`, `en`, `pl`...). */
   language: string;
   /** Free text the model gets as extra guidance: role, priorities, tone. */
@@ -29,6 +30,7 @@ export function defaultSettings(): Settings {
     version: 1,
     revision: 0,
     briefTime: '07:30',
+    openBriefOnSchedule: true,
     language: 'en',
     persona: '',
     provider: { id: 'anthropic', apiKey: '', model: DEFAULT_MODEL },
@@ -51,6 +53,7 @@ export function normalizeSettings(raw: unknown): Settings {
     version: 1,
     revision: typeof s.revision === 'number' && Number.isSafeInteger(s.revision) && s.revision >= 0 ? s.revision : 0,
     briefTime: s.briefTime ?? base.briefTime,
+    openBriefOnSchedule: typeof s.openBriefOnSchedule === 'boolean' ? s.openBriefOnSchedule : base.openBriefOnSchedule,
     language: s.language ?? base.language,
     persona: s.persona ?? base.persona,
     provider: bound ? provider : { ...provider, apiKey: '' },
