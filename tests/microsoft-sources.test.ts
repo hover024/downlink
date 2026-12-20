@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { SourceContext } from '../src/core/types';
 import { readOnlyFetch } from '../src/lib/read-only-fetch';
 import { m365CalendarSource, mapCalendarEvents } from '../src/sources/m365-calendar';
-import { m365MailSource, mapUnreadMail } from '../src/sources/m365-mail';
+import { m365MailSource, mapMail } from '../src/sources/m365-mail';
 import { findUnreadChats, mapUnreadChatMessages, teamsChatsSource } from '../src/sources/teams-chats';
 import { graphPath, microsoftGraph } from '../src/sources/microsoft-graph';
 
@@ -18,7 +18,7 @@ const event = {
   onlineMeeting: { joinUrl: 'https://meet.example.invalid/event-1' },
 };
 const mail = {
-  id: 'mail-1', subject: 'Demo mail', receivedDateTime: receivedAt,
+  id: 'mail-1', subject: 'Demo mail', receivedDateTime: receivedAt, isRead: false,
   from: { emailAddress: { name: 'Demo Sender' } }, bodyPreview: 'p'.repeat(450), importance: 'high',
 };
 const chat = {
@@ -74,10 +74,15 @@ describe('Microsoft Graph source requests', () => {
           expect(url.searchParams.get('endDateTime')).toBe('2026-03-29T22:00:00.000Z');
           expect(url.searchParams.get('$select')).toContain('responseStatus');
           return Response.json({ value: [event] });
-        case '/v1.0/me/mailFolders/inbox/messages':
-          expect(url.searchParams.get('$filter')).toBe('receivedDateTime ge 2026-03-28T09:00:00.000Z and isRead eq false');
+        case '/v1.0/me/mailFolders/inbox/messages': {
+          const filter = url.searchParams.get('$filter');
+          const older = filter?.startsWith('receivedDateTime ge 2026-03-22T09:00:00.000Z');
+          expect(filter).toBe(older
+            ? 'receivedDateTime ge 2026-03-22T09:00:00.000Z and receivedDateTime lt 2026-03-27T09:00:00.000Z and isRead eq false'
+            : 'receivedDateTime ge 2026-03-27T09:00:00.000Z and receivedDateTime lt 2026-03-29T09:00:00.001Z and isRead eq false');
           expect(url.searchParams.get('$select')?.split(',')).not.toContain('body');
-          return Response.json({ value: [mail] });
+          return Response.json({ value: older ? [] : [mail] });
+        }
         case '/v1.0/me/mailFolders/inbox': return Response.json({ unreadItemCount: 22 });
         case '/v1.0/me': return Response.json({ id: 'self' });
         case '/v1.0/me/chats':
@@ -101,13 +106,25 @@ describe('Microsoft Graph source requests', () => {
     expect(events[0]?.start).toBe('2026-03-29T10:00:00.000Z');
     expect(mails[0]?.meta?.unreadCount).toBe(22);
     expect(messages[0]?.detail).toBe('Hello & welcome Second line');
-    expect(fetch).toHaveBeenCalledTimes(7);
+    expect(fetch).toHaveBeenCalledTimes(8);
     for (const [url, init] of fetch.mock.calls) {
       expect(init).toMatchObject({ method: 'GET', redirect: 'error' });
       expect(String(url)).not.toMatch(/markChatReadForUser|markChatUnreadForUser|\/messages\/[^/?]+/i);
     }
     expect(fetch.mock.calls.find(([url]) => String(url).includes('calendarView'))?.[1]?.headers)
       .toMatchObject({ Prefer: 'outlook.timezone="Europe/Warsaw"' });
+  });
+
+  it('reserves room for earlier inbox mail in all-messages mode', async () => {
+    const earlier = { ...mail, id: 'older-read', isRead: true, receivedDateTime: '2026-03-24T11:00:00Z' };
+    const { ctx } = setup((url) => {
+      if (url.pathname.endsWith('/inbox')) return Response.json({ unreadItemCount: 22 });
+      const filter = url.searchParams.get('$filter');
+      expect(filter).not.toContain('isRead');
+      return Response.json({ value: filter?.includes('ge 2026-03-22') ? [earlier] : [mail, { ...mail, id: 'another-new-mail' }] });
+    });
+    const items = await m365MailSource.collect({ ...m365MailSource.defaultConfig, mode: 'all', maxItems: 2, account }, ctx);
+    expect(items.map(({ id, meta }) => [id, meta?.unread])).toEqual([['mail-1', true], ['older-read', false]]);
   });
 
   it('retries once after 401 with a fresh token and once after 429', async () => {
@@ -157,9 +174,9 @@ describe('Microsoft source mappers', () => {
   });
 
   it('truncates the mail preview and keeps the inbox count and importance', () => {
-    const [item] = mapUnreadMail([mail], 22);
+    const [item] = mapMail([mail], 22);
     expect(item?.detail).toBe(`Demo Sender — ${'p'.repeat(300)}`);
-    expect(item?.meta).toEqual({ importance: 'high', unreadCount: 22 });
+    expect(item?.meta).toEqual({ importance: 'high', unreadCount: 22, unread: true });
   });
 
   it('skips missing read markers, own previews, old messages and deleted messages', () => {

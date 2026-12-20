@@ -6,7 +6,7 @@
 - Xcode Command Line Tools to build the native helper (`xcode-select --install`)
 - Node.js 22 or later for the install script
 
-Downlink connects one Google account per Mac. The native helper handles Google OAuth locally and keeps the Desktop app credential and refresh token in your login keychain. The extension uses short-lived access tokens to read today's messages in Gmail Inbox, including messages you've already read, and events from your primary Google Calendar. For mail it fetches metadata and an optional snippet. Select **Unread inbox messages received today** in Gmail Inbox settings to narrow the feed. Both Google sources default to **Send times only (redact titles)**.
+Downlink connects one Google account per Mac. The native helper handles Google OAuth locally and keeps the Desktop app credential and refresh token in your login keychain. The extension uses short-lived access tokens to read Gmail Inbox messages from the last seven days and today's events from your primary Google Calendar. It fetches message metadata and an optional snippet, including for already-read mail. Select **Unread inbox messages** in Gmail Inbox settings to narrow the feed. Both Google sources default to **Send times only (redact titles)**.
 
 ## Set up the Google project
 

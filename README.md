@@ -1,6 +1,6 @@
 # Downlink
 
-**An AI morning brief for your new tab.** Downlink collects your calendar, inbox, weather and reminders, and shows a prioritized brief every time you open a new tab. You choose which sources the model can see.
+**An AI morning brief for your browser.** Downlink collects your calendar, inbox, weather and reminders and opens a prioritized brief at the time you choose. You choose which sources the model can see.
 
 - **Local-first.** Downlink stores your settings and latest brief in the browser. Integrations and the optional model call go directly to the chosen services.
 - **Bring your own key.** Use Claude, an OpenAI-compatible service, or a local Ollama endpoint.
@@ -13,11 +13,15 @@
 1. Install Node 22.13+ in the Node 22 line, or Node 24 LTS. Clone the repo and run `npm ci`.
 2. **Chrome:** run `npm run build`. Open `chrome://extensions`, turn on **Developer mode**, and **Load unpacked** from `.output/chrome-mv3`.
 3. **Zen or Firefox:** run `npm run build:firefox`. Open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on**, and select `.output/firefox-mv2/manifest.json`.
-4. Open a new tab and click **Try demo**. The sample is bundled, starts without credentials, and leaves your settings untouched.
+4. Click the Downlink toolbar icon and choose **Try demo**. The sample is bundled, starts without credentials, and leaves your source settings untouched.
 
-On Zen, set `zen.urlbar.replace-newtab` to `false` in `about:config` if the New Tab command opens the search bar. You can also click the Downlink toolbar icon in either browser. [Zen's new-tab guide](https://docs.zen-browser.app/user-manual/urlbar#enable-legacy-new-tab-mechanism)
+The Firefox and Zen installation above lasts until the browser restarts. For an installation that stays available across restarts, use a Mozilla-signed add-on. [Firefox temporary installation](https://extensionworkshop.com/documentation/develop/temporary-installation-in-firefox/)
 
 ![Downlink showing a sample calendar, inbox, weather and reminders](docs/demo.png)
+
+### Choose a layout
+
+Use **Layout** in the brief toolbar to switch between **Cards**, the existing grid, **Journal**, a single column with section dividers, and **Dashboard**, which puts the brief on the left and fitness and review requests in a sidebar. The sidebar moves below the brief on narrow screens. All three layouts work with AI summaries and source lists. Downlink saves the choice locally and applies it to the demo too.
 
 ## How it works
 
@@ -29,17 +33,17 @@ flowchart LR
     D -- full --> E[prompt]
     D -- redacted --> E
     D -- local --> G[raw list in UI]
-    E --> F[LLM: one call,<br/>structured output]
+    E --> F[LLM: bounded output,<br/>structured output]
     F --> H[validated BriefDocument]
-    H --> I[new tab]
+    H --> I[brief tab]
     G --> I
 ```
 
-1. A background script runs at the time you choose, and catches up if the machine was asleep.
+1. A background script runs at the time you choose, and catches up if the machine was asleep. **Open the brief at this time** opens a Downlink tab when the browser is running. Use the toolbar icon to open it any time.
 2. Every enabled source returns normalized `BriefItem`s. A failing or slow source is reported, not fatal.
 3. Items are filtered by each source's privacy mode. `redacted` keeps only kind and times, so the model can say "3 meetings, first at 9:30" without seeing titles.
-4. When you allow model sharing, one LLM call returns a **structured** document (headline, sections and prioritized bullets). Downlink uses Claude's JSON Schema output and validates the result before rendering.
-5. The new tab renders the brief and links back to source items. It can show raw items with model sharing turned off.
+4. When you allow model sharing, the model returns a **structured** document (headline, sections and prioritized bullets). Downlink uses Claude's JSON Schema output and validates the result before rendering.
+5. The Downlink tab renders the brief and links back to source items. It can show raw items with model sharing turned off.
 
 ## Sources
 
@@ -47,19 +51,25 @@ flowchart LR
 | --- | --- | --- |
 | Calendar (ICS link) | Today's events, recurrences and exceptions resolved | Outlook/Teams, Google, iCloud, Proton. Works where OAuth apps are blocked. |
 | Microsoft 365 Calendar | Events and meeting links | [Connect a work or school account](docs/setup-microsoft.md). |
-| Microsoft 365 Mail | Unread Inbox messages, short previews and unread count | Supports accounts in several tenants. |
+| Microsoft 365 Mail | Up to seven days of Inbox messages, short previews and total unread count | Unread only by default, with an all-messages option and adjustable lookback. |
 | Microsoft Teams chats | Unread one-to-one and group chat messages | Uses Graph's read timestamp. |
-| Gmail Inbox | Inbox messages received today, with an unread-only filter | macOS only, advanced: requires building a native helper (Xcode Command Line Tools). |
+| Gmail Inbox | Inbox messages from the last seven days, with an unread-only filter | macOS only, advanced: requires building a native helper (Xcode Command Line Tools). |
 | Ждёт оплаты | Amounts and due dates from matching Gmail or Microsoft 365 mail | Searches 45 days by default. Uses read-only access and keeps paid marks on the device. |
 | Google Calendar | Today's events from the primary calendar | macOS only, advanced: requires building a native helper (Xcode Command Line Tools). |
 | GitHub Notifications | Unread review requests, mentions and team mentions | [Connect GitHub using Device Flow](docs/setup-github.md). |
 | RSS / Atom feed | Recent headlines and short previews from public feeds | Add one source per feed using its final HTTPS URL. |
-| Weather (Open-Meteo) | Daily summary, plus a cycling (wind/rain) or astronomy (cloud cover tonight) focus | Free, no key. |
+| Weather (Open-Meteo) | Illustrated daily forecast with temperature, rain and wind, plus a scrollable hourly forecast | Free, with optional cycling or astronomy notes. |
 | Reminders & countdowns | `2027-03-01 Lease buyout` countdowns and `monthly 20-30 …` reminders | Fully local data. |
 
 ### Gmail and Google Calendar
 
 Gmail and Google Calendar are macOS only, advanced: requires building a native helper (Xcode Command Line Tools). Both use the same Google account and helper. Google requires a secret for the Desktop OAuth client, so the helper stores that secret and the refresh token in your login Keychain. The extension receives short-lived access tokens. Follow the [Google setup guide](docs/setup-gmail.md) to install the helper and connect your account.
+
+### Inbox follow-ups
+
+The seven-day inbox window reserves part of each source’s message limit for mail older than 48 hours when available, so newer mail leaves room for earlier requests. Gmail includes read mail by default. In Outlook, choose **All inbox messages** to include read mail. The brief shows received dates and preserves the provider’s read status.
+
+For AI summaries of requests and deadlines in your mail, choose **Send to the model** for the inbox source. **Send times only** shares dates and times, and **Keep local** shows the messages directly in the brief.
 
 ### Ждёт оплаты
 
@@ -75,8 +85,9 @@ Example for **About you**:
 
 ### Fitness cards
 
+The Downlink tab can also show fitness data under **Settings → Fitness**. These cards are stored in the browser and stay outside the AI brief.
 
-The new tab can also show fitness data under **Settings → Fitness**. These cards are stored in the browser and stay outside the AI brief.
+The Garmin card uses today’s sleep and Body Battery alongside recent sleep and workouts to suggest a comfortable training focus. Under **Settings → Fitness → Training history**, choose 1–7 days (3 by default). Save, then choose **Update Garmin** to apply the window immediately. The card explains which readings informed the suggestion and waits for fresh readings before suggesting an activity.
 
 | Card | What it shows | Setup |
 | --- | --- | --- |
@@ -87,7 +98,11 @@ The new tab can also show fitness data under **Settings → Fitness**. These car
 
 **Strava.** Request your [Strava account archive](https://support.strava.com/en-us/articles/15401919-how-do-i-export-my-strava-data), unzip it and select `activities.csv` under **Fitness**. The importer accepts the English activity headers and files up to 12 MB. It keeps only the displayed activity summaries and counts. This is a local file import. [Strava's API policy](https://www.strava.com/legal/api_policy) restricts use of API data in AI applications.
 
-To try the fitness UI without connecting an account, click **Try example data** in the Strava section and open a new tab. The card labels these workouts as examples.
+To try the fitness UI without connecting an account, click **Try example data** in the Strava section and open the Downlink brief. The card labels these workouts as examples.
+
+### Daily background
+
+Turn on the daily background under **Settings → Brief** to download a different licensed photograph from Wikimedia Commons each day. Downlink chooses a general photo category from local weather, agenda or RSS activity. The photo lookup uses only that category or the date. **Change photo** chooses another image. The Downlink tab credits the photographer and links to the source file and license.
 
 ## Run in development
 
@@ -114,7 +129,7 @@ src/
   fitness/       Garmin Personal API and local Strava import, separate from the AI pipeline
   entrypoints/
     background.ts   alarms, catch-up, message handling
-    newtab/         the brief
+    brief/          the brief and its layouts
     options/        settings, rendered from each source's field schema
 tests/           vitest, no browser needed
 ```
@@ -127,7 +142,7 @@ Implement `SourceIntegration` in `src/sources/<name>.ts`. Declare its settings a
 
 ## Roadmap
 
-- [x] Microsoft 365 via Graph: calendar, unread mail and Teams chats, several accounts and tenants
+- [x] Microsoft 365 via Graph: calendar, weekly inbox and Teams chats, several accounts and tenants
 - [x] Gmail Inbox and Google Calendar on macOS via a local OAuth helper
 - [ ] Amazon Bedrock provider
 - [x] RSS / Atom headlines from public feeds

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { evaluateRules, parseRules } from '../src/sources/reminders';
 import { summarizeWeather } from '../src/sources/weather';
+import { isDailyForecast, readHourlyForecast, weatherAppearance } from '../src/core/weather-forecast';
 import { isBriefStale, nextBriefAt } from '../src/core/settings';
 
 describe('reminders', () => {
@@ -46,6 +47,7 @@ describe('weather', () => {
       wind_speed_10m: hours.map((_, i) => (i === 12 ? 32 : 12)),
       wind_gusts_10m: hours.map(() => 40),
       cloud_cover: hours.map((_, i) => (i >= 21 && i < 27 ? 10 : 90)),
+      weather_code: hours.map((_, index) => index === 14 ? 61 : 2),
     },
     daily: {
       time: ['2026-12-15', '2026-12-16'],
@@ -54,6 +56,7 @@ describe('weather', () => {
       precipitation_sum: [1.23, 0],
       sunrise: ['2026-12-15T08:11', '2026-12-16T08:12'],
       sunset: ['2026-12-15T15:31', '2026-12-16T15:31'],
+      weather_code: [61, 2],
     },
   };
 
@@ -65,6 +68,17 @@ describe('weather', () => {
   it('adds night cloud cover for the astronomy preset', () => {
     const items = summarizeWeather(data, { place: 'Przywidz', latitude: 0, longitude: 0, preset: 'astronomy' }, '2026-12-15', '2026-12-16');
     expect(items[1]?.meta).toMatchObject({ cloudCoverAvgPct: 10, cloudCoverMaxPct: 10 });
+  });
+
+  it('provides local hours, conditions and temperatures for today’s illustrated forecast', () => {
+    const [day, cycling] = summarizeWeather(data, { place: 'Test city', latitude: 0, longitude: 0, preset: 'cycling' }, '2026-12-15', '2026-12-16');
+    expect(isDailyForecast(day!)).toBe(true);
+    expect(isDailyForecast(cycling!)).toBe(false);
+    expect(weatherAppearance(Number(day?.meta?.weatherCode)).scene).toBe('rain');
+    const hourly = readHourlyForecast(day!);
+    expect(hourly).toHaveLength(24);
+    expect(hourly[14]).toEqual({ time: '14:00', temperature: 4, rain: 70, code: 61 });
+    expect(hourly.at(-1)?.time).toBe('23:00');
   });
 });
 

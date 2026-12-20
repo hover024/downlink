@@ -1,0 +1,52 @@
+.weather-stack { display: grid; min-width: 0; gap: 12px; margin-bottom: 16px; }
+.card.weather-card { padding: 0; overflow: hidden; min-width: 0; }
+.weather-overview {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  padding: 14px 18px;
+  color: #f7fbff;
+  background: linear-gradient(120deg, #1d415b, #45647b);
+}
+.weather-overview[data-scene='sun'], .weather-overview[data-scene='partly'] {
+  background: linear-gradient(115deg, #194965, #446a86 64%, #92764d);
+}
+.weather-overview[data-scene='rain'], .weather-overview[data-scene='storm'] { background: linear-gradient(115deg, #243e56, #404c63); }
+.weather-overview[data-scene='snow'], .weather-overview[data-scene='fog'] { background: linear-gradient(115deg, #2e495d, #627389); }
+.weather-card .weather-overview h2 { color: #ecf4fb; max-width: 85%; margin-bottom: 4px; }
+.weather-sky {
+  position: absolute;
+  inset: 0 0 0 auto;
+  display: grid;
+  width: min(45%, 296px);
+  place-items: center;
+  pointer-events: none;
+  z-index: -1;
+  background: radial-gradient(ellipse at 60% 48%, #ffffff28, transparent 70%);
+  font-size: clamp(44px, 8vw, 88px);
+  text-shadow: 0 0 22px #ffffff40;
+}
+.weather-sky span { opacity: .58; }
+.weather-overview[data-scene='sun'] .weather-sky span { color: #ffde8e; }
+.weather-temperatures { display: flex; align-items: baseline; gap: 9px; margin: 0; font-variant-numeric: tabular-nums; }
+.weather-temperatures strong { font-size: 34px; font-weight: 500; line-height: 1.15; }
+.weather-temperatures span { color: #e0edf5; font-size: 20px; }
+.weather-condition { margin: 3px 0 9px; font-size: 14px; }
+.weather-metrics { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0; font-size: 12px; }
+.weather-metrics div { display: flex; gap: 5px; }
+.weather-metrics dt { color: #d6e5f2; }
+.weather-metrics dd { margin: 0; }
+.weather-hours { padding: 10px 12px 6px; }
+.weather-hours h3 { margin: 0 0 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.weather-hours ol {
+  display: flex;
+  list-style: none;
+  overflow-x: auto;
+  margin: 0;
+  padding: 2px 0 6px;
+  gap: 5px;
+  scrollbar-width: thin;
+}
+.weather-hours li { min-width: 45px; flex: 0 0 auto; display: grid; justify-items: center; gap: 1px; font-size: 12px; }
+.weather-hour-symbol { font-size: 16px; line-height: 1.4; }
+.weather-hours time, .weather-hour-rain { color: var(--muted); }

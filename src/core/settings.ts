@@ -1,4 +1,6 @@
 import { modelDestination } from './host-permissions';
+import { DEFAULT_GARMIN_LOOKBACK, normalizeGarminLookback } from './garmin-lookback';
+import { MAIL_LOOKBACK_HOURS } from './mail-window';
 import type { Account, ProviderConfig, SourceInstance } from './types';
 
 export type ProviderSettings = ProviderConfig;
@@ -8,11 +10,15 @@ export interface Settings {
   revision: number;
   /** Local time the brief is generated each day, `HH:MM`. */
   briefTime: string;
+  openBriefOnSchedule: boolean;
+  dailyBackground: boolean;
+  garminLookbackDays: number;
   /** Language of the brief, BCP 47 (`ru`, `en`, `pl`...). */
   language: string;
   /** Free text the model gets as extra guidance: role, priorities, tone. */
   persona: string;
   provider: ProviderSettings;
+  briefMaxTokens: number;
   modelConsent: boolean;
   /** Destination confirmed when the model key or sharing selection was entered. */
   modelBinding?: string;
@@ -22,16 +28,28 @@ export interface Settings {
 }
 
 export const DEFAULT_MODEL = 'claude-sonnet-5-5';
+export const DEFAULT_BRIEF_MAX_TOKENS = 8_000;
+export const MIN_BRIEF_MAX_TOKENS = 1_000;
+export const MAX_BRIEF_MAX_TOKENS = 16_000;
 export const SETTINGS_CONFLICT = 'Settings changed in another tab. Reload saved settings and try again.';
+
+export function isBriefMaxTokens(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value)
+    && value >= MIN_BRIEF_MAX_TOKENS && value <= MAX_BRIEF_MAX_TOKENS;
+}
 
 export function defaultSettings(): Settings {
   return {
     version: 1,
     revision: 0,
     briefTime: '07:30',
+    openBriefOnSchedule: true,
+    dailyBackground: false,
+    garminLookbackDays: DEFAULT_GARMIN_LOOKBACK,
     language: 'en',
     persona: '',
     provider: { id: 'anthropic', apiKey: '', model: DEFAULT_MODEL },
+    briefMaxTokens: DEFAULT_BRIEF_MAX_TOKENS,
     modelConsent: false,
     sources: [],
     accounts: [],
@@ -51,18 +69,34 @@ export function normalizeSettings(raw: unknown): Settings {
     version: 1,
     revision: typeof s.revision === 'number' && Number.isSafeInteger(s.revision) && s.revision >= 0 ? s.revision : 0,
     briefTime: s.briefTime ?? base.briefTime,
+    openBriefOnSchedule: typeof s.openBriefOnSchedule === 'boolean' ? s.openBriefOnSchedule : base.openBriefOnSchedule,
+    dailyBackground: s.dailyBackground === true,
+    garminLookbackDays: normalizeGarminLookback(s.garminLookbackDays),
     language: s.language ?? base.language,
     persona: s.persona ?? base.persona,
     provider: bound ? provider : { ...provider, apiKey: '' },
+    briefMaxTokens: isBriefMaxTokens(s.briefMaxTokens) ? s.briefMaxTokens : base.briefMaxTokens,
     modelConsent: bound && s.modelConsent === true,
     modelBinding: bound ? destination : undefined,
-    sources: Array.isArray(s.sources) ? s.sources : [],
+    sources: Array.isArray(s.sources) ? s.sources.map(normalizeMailSettings) : [],
     accounts: Array.isArray(s.accounts) ? s.accounts : [],
     oauth: {
       microsoftClientId: s.oauth?.microsoftClientId,
       googleClientId: s.oauth?.googleClientId,
     },
   };
+}
+
+function normalizeMailSettings(source: SourceInstance): SourceInstance {
+  const config = source?.config;
+  if (source?.sourceId === 'gmail' && config?.mode === 'today') {
+    return { ...source, config: { ...config, mode: 'all' } };
+  }
+  if (source?.sourceId === 'm365-mail' && config && config.mode === undefined) {
+    const onlyLastHours = config.onlyLastHours === 24 ? MAIL_LOOKBACK_HOURS : config.onlyLastHours;
+    return { ...source, config: { ...config, mode: 'unread', onlyLastHours } };
+  }
+  return source;
 }
 
 export function updateModelDestination(settings: Settings, provider: ProviderSettings): Settings {

@@ -2,6 +2,7 @@ import { browser } from 'wxt/browser';
 import { garminData } from '../core/data-permissions';
 import { localDateKey } from '../core/dates';
 import { requireDataPermissions } from '../lib/data-consent';
+import { loadSettings } from '../lib/storage';
 import { createGarminApi, GarminHttpError, type GarminToken } from './garmin-api';
 import type { GarminMessage } from './messages';
 import type { GarminCard } from './models';
@@ -19,7 +20,7 @@ interface GarminConnection {
 
 const api = createGarminApi((input, init) => fetch(input, init));
 let writes: Promise<unknown> = Promise.resolve();
-let activeRefresh: { revision: string; done: Promise<void> } | undefined;
+let activeRefresh: { revision: string; days: number; done: Promise<void> } | undefined;
 
 export function handleGarminMessage(message: GarminMessage, _sender: unknown, sendResponse: (value: unknown) => void): boolean {
   let task: Promise<void>;
@@ -79,9 +80,14 @@ export async function disconnectGarmin(): Promise<void> {
 export async function refreshGarmin(ifStale = false): Promise<void> {
   const connection = await loadConnection();
   if (!connection) return;
-  if (activeRefresh?.revision === connection.revision) return activeRefresh.done;
-  const operation = refresh(connection, ifStale);
-  activeRefresh = { revision: connection.revision, done: operation };
+  const { garminLookbackDays: days } = await loadSettings();
+  if (activeRefresh?.revision === connection.revision) {
+    if (activeRefresh.days === days) return activeRefresh.done;
+    await activeRefresh.done;
+    return refreshGarmin(ifStale);
+  }
+  const operation = refresh(connection, ifStale, days);
+  activeRefresh = { revision: connection.revision, days, done: operation };
   try {
     await operation;
   } finally {
@@ -89,10 +95,11 @@ export async function refreshGarmin(ifStale = false): Promise<void> {
   }
 }
 
-async function refresh(connection: GarminConnection, ifStale: boolean): Promise<void> {
+async function refresh(connection: GarminConnection, ifStale: boolean, days: number): Promise<void> {
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const previous = await readFitnessCard(GARMIN_CARD);
-  if (ifStale && previous?.summary?.day === localDateKey(new Date(), timeZone)) return;
+  if (ifStale && previous?.summary?.day === localDateKey(new Date(), timeZone)
+    && (previous.summary.history?.days ?? 1) === days) return;
 
   try {
     await requireDataPermissions(garminData);
@@ -101,11 +108,11 @@ async function refresh(connection: GarminConnection, ifStale: boolean): Promise<
     }
     let summary;
     try {
-      summary = await api.collect(connection.token, timeZone);
+      summary = await api.collect(connection.token, timeZone, days);
     } catch (error) {
       if (!(error instanceof GarminHttpError && error.status === 401)) throw error;
       connection.token = await api.exchange(connection.apiKey);
-      summary = await api.collect(connection.token, timeZone);
+      summary = await api.collect(connection.token, timeZone, days);
     }
     await updateIfCurrent(connection, { device: connection.device, summary });
   } catch (error) {

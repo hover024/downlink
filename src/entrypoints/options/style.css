@@ -87,6 +87,7 @@ button.link:hover { color: var(--danger); }
   right: 0;
   bottom: 0;
   display: flex;
+  flex-wrap: wrap;
   gap: 10px;
   align-items: center;
   justify-content: center;
@@ -94,6 +95,11 @@ button.link:hover { color: var(--danger); }
   background: color-mix(in srgb, var(--bg) 88%, transparent);
   backdrop-filter: blur(8px);
   border-top: 1px solid var(--line);
+}
+.generation-result {
+  flex: 0 1 100%;
+  text-align: center;
+  overflow-wrap: anywhere;
 }
 .error { color: var(--danger); }
 .fitness-source-title { font-size: 15px; margin: 0 0 8px; }

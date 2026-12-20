@@ -1,5 +1,6 @@
 import { localDateKey } from '../core/dates';
 import type { BriefItem } from '../core/types';
+import { HOURLY_FORECAST_KEY, type HourlyForecast } from '../core/weather-forecast';
 import type { SourceIntegration } from './integration';
 
 type Preset = 'general' | 'cycling' | 'astronomy';
@@ -20,6 +21,7 @@ interface OpenMeteoResponse {
     wind_speed_10m: number[];
     wind_gusts_10m: number[];
     cloud_cover: number[];
+    weather_code?: (number | null)[];
   };
   daily: {
     time: string[];
@@ -28,6 +30,7 @@ interface OpenMeteoResponse {
     precipitation_sum: number[];
     sunrise: string[];
     sunset: string[];
+    weather_code?: (number | null)[];
   };
 }
 
@@ -40,7 +43,7 @@ function slice(data: OpenMeteoResponse['hourly'], key: keyof Omit<OpenMeteoRespo
   const out: number[] = [];
   data.time.forEach((t, i) => {
     if (t >= from && t < to) {
-      const v = data[key][i];
+      const v = data[key]?.[i];
       if (typeof v === 'number') out.push(v);
     }
   });
@@ -54,6 +57,18 @@ export function summarizeWeather(data: OpenMeteoResponse, config: WeatherConfig,
   const dayFrom = `${today}T08:00`;
   const dayTo = `${today}T20:00`;
 
+  const code = data.daily.weather_code?.[di];
+  const hourly = h.time.flatMap((time, index): HourlyForecast[] => {
+    const temperature = h.temperature_2m[index];
+    if (!time.startsWith(`${today}T`) || typeof temperature !== 'number' || !Number.isFinite(temperature)) return [];
+    const rain = h.precipitation_probability[index];
+    const weatherCode = h.weather_code?.[index];
+    return [{
+      time: time.slice(11, 16), temperature: round(temperature),
+      ...(Number.isFinite(rain) ? { rain } : {}),
+      ...(typeof weatherCode === 'number' && Number.isFinite(weatherCode) ? { code: weatherCode } : {}),
+    }];
+  });
   const meta = {
     tempMinC: round(data.daily.temperature_2m_min[di]!),
     tempMaxC: round(data.daily.temperature_2m_max[di]!),
@@ -63,6 +78,8 @@ export function summarizeWeather(data: OpenMeteoResponse, config: WeatherConfig,
     gustMaxKmh: round(max(slice(h, 'wind_gusts_10m', dayFrom, dayTo))),
     sunrise: data.daily.sunrise[di]!.slice(11),
     sunset: data.daily.sunset[di]!.slice(11),
+    ...(typeof code === 'number' && Number.isFinite(code) ? { weatherCode: code } : {}),
+    ...(hourly.length ? { [HOURLY_FORECAST_KEY]: JSON.stringify(hourly) } : {}),
   } satisfies Record<string, number | string>;
 
   const items: BriefItem[] = [
@@ -133,8 +150,8 @@ export const weatherSource: SourceIntegration<WeatherConfig> = {
     url.searchParams.set('longitude', String(config.longitude));
     url.searchParams.set('timezone', ctx.timeZone);
     url.searchParams.set('forecast_days', '2');
-    url.searchParams.set('hourly', 'temperature_2m,precipitation_probability,wind_speed_10m,wind_gusts_10m,cloud_cover');
-    url.searchParams.set('daily', 'temperature_2m_max,temperature_2m_min,precipitation_sum,sunrise,sunset');
+    url.searchParams.set('hourly', 'temperature_2m,precipitation_probability,wind_speed_10m,wind_gusts_10m,cloud_cover,weather_code');
+    url.searchParams.set('daily', 'temperature_2m_max,temperature_2m_min,precipitation_sum,sunrise,sunset,weather_code');
 
     const res = await ctx.fetch(url, { signal: ctx.signal });
     if (!res.ok) throw new Error(`Open-Meteo ${res.status}`);

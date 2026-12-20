@@ -1,12 +1,14 @@
 import { FitnessSettings } from './FitnessSettings';
 import { useEffect, useId, useState } from 'react';
+import type { BriefGenerationFeedback } from '../../core/brief-refresh';
 import { modelBaseUrl, modelDestination, modelHostPermission } from '../../core/host-permissions';
 import { PAYMENTS_DUE_SOURCE_ID } from '../../core/payment-items';
-import { normalizeSettings, SETTINGS_CONFLICT, updateModelDestination, type Settings } from '../../core/settings';
+import { isBriefMaxTokens, MAX_BRIEF_MAX_TOKENS, MIN_BRIEF_MAX_TOKENS, normalizeSettings, SETTINGS_CONFLICT, updateModelDestination, type Settings } from '../../core/settings';
 import type { Account, PrivacyMode, SettingField, SourceConfig, SourceInstance } from '../../core/types';
 import { send } from '../../lib/messages';
 import { detectDataPermissions, requestDataPermissions } from '../../lib/data-consent';
 import { loadSettings, onKeyChange } from '../../lib/storage';
+import { BACKGROUND_ORIGINS } from '../../lib/wikimedia-background';
 import { providers } from '../../providers';
 import { sources } from '../../sources';
 import { modelData, sourcePermissions } from '../../sources/permissions';
@@ -164,6 +166,7 @@ export function Options() {
   const [saved, setSaved] = useState<'idle' | 'saved' | 'error'>('idle');
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
+  const [generation, setGeneration] = useState<BriefGenerationFeedback>();
   const [dataPermissions, setDataPermissions] = useState(false);
 
   useEffect(() => {
@@ -180,6 +183,7 @@ export function Options() {
   const update = (patch: Partial<Settings>) => {
     setSettings((draft) => draft && { ...draft, ...patch });
     setSaved('idle');
+    setGeneration(undefined);
   };
   const updateSource = (i: number, next: SourceInstance) => {
     const list = settings.sources.slice();
@@ -196,12 +200,19 @@ export function Options() {
     setSettings(await loadSettings());
     setMessage('');
     setSaved('idle');
+    setGeneration(undefined);
   };
 
   const onSave = async (thenRefresh: boolean) => {
     // Ask for any extra hosts first, while we're still inside the click gesture.
     setSaving(true);
+    setSaved('idle');
+    setGeneration(undefined);
+    setMessage('');
     try {
+      if (!isBriefMaxTokens(settings.briefMaxTokens)) {
+        throw new Error(`Enter a whole number from ${MIN_BRIEF_MAX_TOKENS} to ${MAX_BRIEF_MAX_TOKENS} for Max output tokens.`);
+      }
       if (settings.modelConsent || settings.provider.apiKey) modelBaseUrl(settings.provider);
       const active = settings.sources.filter((s) => s.enabled);
       const needsModel = settings.modelConsent && (provider.keyOptional || Boolean(settings.provider.apiKey))
@@ -212,18 +223,24 @@ export function Options() {
       });
       const origins = requirements.flatMap(({ origins }) => origins);
       if (needsModel) origins.push(modelHostPermission(settings.provider));
+      if (settings.dailyBackground) origins.push(...BACKGROUND_ORIGINS);
       const data = [
         ...requirements.flatMap(({ data }) => data),
         ...(needsModel ? modelData(settings, sources) : []),
       ];
-      setMessage('');
       const granted = await requestDataPermissions({ origins: [...new Set(origins)] }, data, dataPermissions);
       if (!granted) setMessage('Some services need additional permissions. Save again to grant them.');
       const { accounts: _accounts, oauth: _oauth, ...preferences } = settings;
       const revision = await send({ type: 'save-settings', settings: preferences });
       setSettings((draft) => draft && { ...draft, revision });
-      if (thenRefresh) await send({ type: 'refresh' });
       setSaved('saved');
+      if (thenRefresh) {
+        try {
+          setGeneration(await send({ type: 'refresh' }));
+        } catch (error) {
+          setGeneration({ message: error instanceof Error ? error.message : 'Downlink could not refresh the brief.', warning: true });
+        }
+      }
     } catch (e) {
       setSaved('error');
       setMessage(e instanceof Error ? e.message : String(e));
@@ -284,6 +301,16 @@ export function Options() {
             </select>
           </label>
         </div>
+        <label className="consent">
+          <input type="checkbox" checked={settings.openBriefOnSchedule}
+            onChange={(e) => update({ openBriefOnSchedule: e.target.checked })} />
+          <span>Open the brief at this time while the browser is running.</span>
+        </label>
+        <label className="consent">
+          <input type="checkbox" checked={settings.dailyBackground}
+            onChange={(e) => update({ dailyBackground: e.target.checked })} />
+          <span>Find a new background on Wikimedia Commons each day.</span>
+        </label>
         <label className="field">
           <span className="label">About you</span>
           <textarea
@@ -346,18 +373,39 @@ export function Options() {
             />
             <span className="help">Changing the provider or API address clears the key and turns off model sharing.</span>
           </label>
+          <label className="field">
+            <span className="label">Max output tokens</span>
+            <input
+              type="number"
+              min={MIN_BRIEF_MAX_TOKENS}
+              max={MAX_BRIEF_MAX_TOKENS}
+              step={1}
+              value={Number.isNaN(settings.briefMaxTokens) ? '' : settings.briefMaxTokens}
+              onChange={(e) => update({ briefMaxTokens: e.currentTarget.valueAsNumber })}
+            />
+            <span className="help">The output limit per request. A cut-off reply gets one retry, up to {MAX_BRIEF_MAX_TOKENS} tokens.</span>
+          </label>
         </div>
       </section>
 
-      <FitnessSettings dataPermissions={dataPermissions} />
+      <FitnessSettings dataPermissions={dataPermissions} lookbackDays={settings.garminLookbackDays}
+        onChangeLookback={(garminLookbackDays) => update({ garminLookbackDays })} />
 
       <div className="savebar">
         <button className="primary" disabled={saving} onClick={() => void onSave(false)}>
           Save
         </button>
         <button disabled={saving} onClick={() => void onSave(true)}>Save and generate now</button>
-        <span className="small muted">{saved === 'saved' ? 'Saved.' : ''}</span>
+        <span className="small muted" role="status">{saving ? (saved === 'saved' ? 'Generating brief…' : 'Saving…') : saved === 'saved' ? 'Saved.' : ''}</span>
         {message && <span className={`small ${saved === 'error' ? 'error' : 'muted'}`}>{message}</span>}
+        {generation && (
+          <div className="generation-result small">
+            <span className={generation.warning ? 'error' : 'muted'} role={generation.warning ? 'alert' : 'status'}>
+              {generation.message}
+            </span>
+            {' '}<a href="/brief.html" target="_blank" rel="noreferrer">Open brief</a>
+          </div>
+        )}
         {message === SETTINGS_CONFLICT && <button onClick={() => void reload()}>Reload saved settings</button>}
       </div>
     </main>
