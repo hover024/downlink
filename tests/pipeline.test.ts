@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { describeGeneration } from '../src/core/brief-refresh';
+import { modelDestination } from '../src/core/host-permissions';
 import { runPipeline } from '../src/core/pipeline';
-import { defaultSettings, type Settings } from '../src/core/settings';
+import { defaultSettings, normalizeSettings, type Settings } from '../src/core/settings';
 import type { LLMProvider, Source, SourceInstance } from '../src/core/types';
 import { anthropicProvider } from '../src/providers/anthropic';
 
@@ -41,6 +42,18 @@ const goodAnswer = {
   sections: [{ title: 'Calendar', bullets: [{ text: 'Interview at 14:00', priority: 'high', itemIds: ['w:b'] }] }],
 };
 
+const truncatedResponse = () => Response.json({ stop_reason: 'max_tokens', content: [{ type: 'text', text: '{' }] });
+const completeResponse = () => Response.json({
+  stop_reason: 'end_turn',
+  content: [{ type: 'text', text: JSON.stringify(goodAnswer) }],
+});
+const anthropicSettings = () => {
+  const provider = { ...defaultSettings().provider, apiKey: 'fixture-key' };
+  return settingsWith({ sources: [calendarInstance], provider, modelBinding: modelDestination(provider) });
+};
+const requestLimits = (calls: [RequestInfo | URL, RequestInit?][]) =>
+  calls.map(([, request]) => JSON.parse(request?.body as string).max_tokens as number);
+
 describe('runPipeline', () => {
   it('collects, namespaces ids and returns a validated document', async () => {
     const provider = fakeProvider(goodAnswer);
@@ -67,6 +80,55 @@ describe('runPipeline', () => {
     expect(res.items).toHaveLength(2);
     expect(res.errors).toEqual([{ instanceId: 'x', label: 'Broken', message: 'boom' }]);
     expect(res.document).not.toBeNull();
+  });
+
+  it('retries a truncated Anthropic response once with double the limit', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>()
+      .mockImplementationOnce(async () => truncatedResponse())
+      .mockImplementationOnce(async () => completeResponse());
+    const allowModel = vi.fn(async () => {});
+    const result = await runPipeline(anthropicSettings(), {
+      sources: { cal: calendar }, providers: { anthropic: anthropicProvider }, fetch, allowModel, now,
+    });
+    expect(requestLimits(fetch.mock.calls)).toEqual([8_000, 16_000]);
+    expect(allowModel.mock.calls).toEqual([[['cal']], [['cal']]]);
+    expect(result).toMatchObject({ document: goodAnswer, llmRetried: true });
+    expect(result.llmError).toBeUndefined();
+  });
+
+  it('keeps raw items after a second truncation and caps the retry at 16000 tokens', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(async () => truncatedResponse());
+    const result = await runPipeline({ ...anthropicSettings(), briefMaxTokens: 10_000 }, {
+      sources: { cal: calendar }, providers: { anthropic: anthropicProvider }, fetch, now,
+    });
+    expect(requestLimits(fetch.mock.calls)).toEqual([10_000, 16_000]);
+    expect(result).toMatchObject({
+      document: null, llmRetried: true,
+      llmError: 'Сводка не поместилась в лимит ответа. Увеличьте Max output tokens в настройках или отключите часть источников',
+      groups: [{ itemIds: ['w:a', 'w:b'] }],
+    });
+    expect(result.items.map(({ id }) => id)).toEqual(['w:a', 'w:b']);
+  });
+
+  it('passes the normalized custom limit to the provider', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(async () => completeResponse());
+    const result = await runPipeline(normalizeSettings({ ...anthropicSettings(), briefMaxTokens: 3_900 }), {
+      sources: { cal: calendar }, providers: { anthropic: anthropicProvider }, fetch, now,
+    });
+    expect(requestLimits(fetch.mock.calls)).toEqual([3_900]);
+    expect(result.document).toEqual(goodAnswer);
+    expect(result.llmRetried).toBeUndefined();
+  });
+
+  it('rechecks permission before retrying and only marks a retry that was sent', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(async () => truncatedResponse());
+    const allowModel = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('Model access changed.'));
+    const result = await runPipeline(anthropicSettings(), {
+      sources: { cal: calendar }, providers: { anthropic: anthropicProvider }, fetch, allowModel, now,
+    });
+    expect(requestLimits(fetch.mock.calls)).toEqual([8_000]);
+    expect(result.llmRetried).toBeUndefined();
+    expect(result.llmError).toBe('Model access changed.');
   });
 
   it('redacts labels, IDs, titles and URLs while retaining local references for redacted items', async () => {

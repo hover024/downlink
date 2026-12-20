@@ -3,6 +3,16 @@ import { defaultSettings, lastScheduledAt, nextBriefAt, normalizeSettings, updat
 import { modelDestination, webHostPermission } from '../src/core/host-permissions';
 import { normalizeBriefLayout } from '../src/entrypoints/brief/layout';
 
+it('uses 8000 tokens for old settings and preserves valid limits', () => {
+  expect(normalizeSettings({ language: 'ru' })).toMatchObject({ language: 'ru', briefMaxTokens: 8_000 });
+  for (const briefMaxTokens of [1_000, 5_250, 16_000]) {
+    expect(normalizeSettings({ briefMaxTokens }).briefMaxTokens).toBe(briefMaxTokens);
+  }
+  for (const briefMaxTokens of [999, 16_001, 2_500.5, '2000', NaN]) {
+    expect(normalizeSettings({ briefMaxTokens }).briefMaxTokens).toBe(8_000);
+  }
+});
+
 describe('local brief schedule in Warsaw', () => {
   it('opens the brief on schedule by default and preserves an explicit opt-out', () => {
     expect(normalizeSettings({ briefTime: '08:30' })).toMatchObject({ briefTime: '08:30', openBriefOnSchedule: true });

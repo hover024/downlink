@@ -1,4 +1,5 @@
 import { modelBaseUrl } from '../core/host-permissions';
+import { OutputTruncatedError } from '../core/output-truncated-error';
 import type { LLMProvider } from '../core/types';
 
 const TOOL_NAME = 'write_brief';
@@ -8,6 +9,14 @@ interface AnthropicResponse {
   content?: { type: string; name?: string; input?: unknown; text?: string }[];
   usage?: { input_tokens?: number; output_tokens?: number };
   stop_reason?: string;
+}
+
+function structuredOutputSchema(schema: Record<string, unknown>): Record<string, unknown> {
+  // The Messages API rejects these constraints in structured output schemas.
+  // The brief describes the limits in its fields and enforces them when parsed.
+  return JSON.parse(JSON.stringify(schema, (key, value: unknown) =>
+    (key === 'maxItems' || key === 'maxLength') && typeof value === 'number' ? undefined : value,
+  )) as Record<string, unknown>;
 }
 
 /** Claude via Messages API. Custom Anthropic-compatible gateways can still use the tool format. */
@@ -20,7 +29,7 @@ export const anthropicProvider: LLMProvider = {
     const base = modelBaseUrl(config);
     const structured = base === 'https://api.anthropic.com';
     const format = structured
-      ? { output_config: { format: { type: 'json_schema', schema: req.schema } } }
+      ? { output_config: { format: { type: 'json_schema', schema: structuredOutputSchema(req.schema) } } }
       : {
           tools: [{ name: TOOL_NAME, description: 'Return the finished morning brief.', input_schema: req.schema }],
           tool_choice: { type: 'tool', name: TOOL_NAME },
@@ -57,8 +66,9 @@ export const anthropicProvider: LLMProvider = {
     }
 
     const body = (await res.json()) as AnthropicResponse;
+    if (body.stop_reason === 'max_tokens') throw new OutputTruncatedError();
     const block = body.content?.find((c) => structured ? c.type === 'text' : c.type === 'tool_use' && c.name === TOOL_NAME);
-    if (!block || (structured && (!block.text || ['max_tokens', 'refusal', 'model_context_window_exceeded'].includes(body.stop_reason ?? '')))) {
+    if (!block || (structured && (!block.text || ['refusal', 'model_context_window_exceeded'].includes(body.stop_reason ?? '')))) {
       throw new Error(`Model did not return a brief (stop_reason: ${body.stop_reason ?? 'unknown'})`);
     }
 

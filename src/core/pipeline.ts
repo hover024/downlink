@@ -1,6 +1,7 @@
+import { OutputTruncatedError } from './output-truncated-error';
 import { applyPrivacy } from './privacy';
 import { BRIEF_SCHEMA, buildSystemPrompt, buildUserPrompt, parseBriefDocument } from './prompt';
-import type { Settings } from './settings';
+import { MAX_BRIEF_MAX_TOKENS, type Settings } from './settings';
 import type { BriefItem, BriefResult, LLMProvider, Source, SourceConfig, SourceContext, SourceError } from './types';
 
 export interface PipelineDeps {
@@ -15,7 +16,7 @@ export interface PipelineDeps {
   allowModel?: (sourceIds: readonly string[]) => Promise<void>;
   /** Per-source timeout, so one slow feed can't hold the whole brief. */
   sourceTimeoutMs?: number;
-  /** Max time to wait for the model before showing the collected items. */
+  /** Max time to wait for each model request. */
   modelTimeoutMs?: number;
 }
 
@@ -45,7 +46,7 @@ function withTimeout<T>(run: (signal: AbortSignal) => Promise<T>, ms: number, la
 }
 
 /**
- * collect → normalize → apply privacy → one LLM call → validated document.
+ * collect → normalize → apply privacy → generate → validate the document.
  * Never throws for a failing source or model: errors are returned in the result
  * so the new tab can still show whatever did work.
  */
@@ -148,24 +149,31 @@ export async function runPipeline(settings: Settings, deps: PipelineDeps): Promi
     return result;
   }
   try {
-    await deps.allowModel?.(llmGroups.map(({ sourceId }) => sourceId));
+    const request = {
+      system: buildSystemPrompt(settings.language),
+      prompt: buildUserPrompt({ now, timeZone, language: settings.language, persona: settings.persona, groups: llmGroups }),
+      schema: BRIEF_SCHEMA,
+    };
     const fetchForModel: typeof fetch = async (input, init) => {
       result.modelRequest = 'attempted';
       const response = await deps.fetch(input, init);
       result.modelRequest = 'responded';
       return response;
     };
-    const out = await withTimeout(
-      async (signal) => provider.generate({
-        system: buildSystemPrompt(settings.language),
-        prompt: buildUserPrompt({ now, timeZone, language: settings.language, persona: settings.persona, groups: llmGroups }),
-        schema: BRIEF_SCHEMA as unknown as Record<string, unknown>,
-        maxTokens: 2000,
-        signal,
-      }, settings.provider, fetchForModel),
-      deps.modelTimeoutMs ?? DEFAULT_MODEL_TIMEOUT,
-      'AI model',
-    );
+    const sourceIds = llmGroups.map(({ sourceId }) => sourceId);
+    const generate = async (maxTokens: number, retry = false) => {
+      await deps.allowModel?.(sourceIds);
+      if (retry) result.llmRetried = true;
+      return withTimeout(
+        async (signal) => provider.generate({ ...request, maxTokens, signal }, settings.provider, fetchForModel),
+        deps.modelTimeoutMs ?? DEFAULT_MODEL_TIMEOUT,
+        'AI model',
+      );
+    };
+    const out = await generate(settings.briefMaxTokens).catch((error: unknown) => {
+      if (!(error instanceof OutputTruncatedError)) throw error;
+      return generate(Math.min(settings.briefMaxTokens * 2, MAX_BRIEF_MAX_TOKENS), true);
+    });
     result.document = parseBriefDocument(out.data);
     for (const section of result.document.sections) {
       for (const bullet of section.bullets) {
@@ -175,7 +183,9 @@ export async function runPipeline(settings: Settings, deps: PipelineDeps): Promi
     result.model = out.model;
     if (out.usage) result.usage = out.usage;
   } catch (e) {
-    result.llmError = e instanceof Error ? e.message : String(e);
+    result.llmError = e instanceof OutputTruncatedError
+      ? 'Сводка не поместилась в лимит ответа. Увеличьте Max output tokens в настройках или отключите часть источников'
+      : e instanceof Error ? e.message : String(e);
   }
   return result;
 }
