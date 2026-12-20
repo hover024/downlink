@@ -1,7 +1,7 @@
 import { GARMIN_CARD, STRAVA_CARD } from '../../fitness/storage';
 import { useFitnessCard } from '../../fitness/use-card';
 import { FitnessPanel } from './FitnessPanel';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { BriefRefresh } from '../../core/brief-refresh';
 import { localDateKey } from '../../core/dates';
 import { paymentItemKey } from '../../core/payment-items';
@@ -10,6 +10,7 @@ import { isDailyForecast } from '../../core/weather-forecast';
 import type { BackgroundResult } from '../../lib/daily-background';
 import { send } from '../../lib/messages';
 import type { GithubReviews } from '../../lib/oauth/github-reviews';
+import { briefClockFormat } from './clock-format';
 import { demoBackground, sampleGarmin } from './demo';
 import { BRIEF_LAYOUTS, normalizeBriefLayout, type BriefLayout } from './layout';
 import { WeatherPanel } from './WeatherPanel';
@@ -20,6 +21,7 @@ interface Props {
   layout: BriefLayout;
   onChangeLayout: (layout: BriefLayout) => void;
   dailyBackground: boolean;
+  displayLocale?: string;
   configured: boolean;
   running: boolean;
   reconnectAccounts: Account[];
@@ -85,11 +87,12 @@ function RawItem({ item, onMarkPaid }: { item: BriefItem; onMarkPaid?: (item: Br
 }
 
 export function BriefView({
-  brief, demo, layout, onChangeLayout, dailyBackground, configured, running, reconnectAccounts, refreshError, refresh,
+  brief, demo, layout, onChangeLayout, dailyBackground, displayLocale, configured, running, reconnectAccounts, refreshError, refresh,
   reviews, reviewError, checkingReviews, onCheckReviews, onMarkPaid, onToggleDemo, onRefresh, onOpenSettings,
 }: Props) {
   const now = useClock();
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const clock = useMemo(() => briefClockFormat(displayLocale, zone), [displayLocale, zone]);
   const day = localDateKey(now, zone);
   const garmin = useFitnessCard(GARMIN_CARD);
   const strava = useFitnessCard(STRAVA_CARD);
@@ -134,7 +137,9 @@ export function BriefView({
       return itemIds.length || !group.itemIds.length ? [{ ...group, itemIds }] : [];
     });
   const weatherPanel = forecasts.length > 0 ? (
-    <div className="weather-stack">{forecasts.map((forecast) => <WeatherPanel key={forecast.id} forecast={forecast} />)}</div>
+    <div className="weather-stack">
+      {forecasts.map((forecast) => <WeatherPanel key={forecast.id} forecast={forecast} clock={clock} now={now} timeZone={zone} />)}
+    </div>
   ) : null;
   const reviewPanel = !demo && (reviews || reviewError) ? (
     <section className="card review-card" aria-label="GitHub review requests">
@@ -159,9 +164,9 @@ export function BriefView({
         </div>
       )}
       <header className="top">
-        <div>
-          <div className="date">{now.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })}</div>
-          <div className="clock">{now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</div>
+        <div lang={clock.locale}>
+          <div className="date">{clock.date(now)}</div>
+          <div className="clock">{clock.time(now)}</div>
         </div>
         <nav className="actions" aria-label="Brief actions">
           {(demo || !empty) && <button onClick={onToggleDemo}>{demo ? 'Exit demo' : 'Try demo'}</button>}

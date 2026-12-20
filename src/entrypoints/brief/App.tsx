@@ -100,6 +100,7 @@ export function App() {
         void saveBriefLayout(next).catch(() => loadBriefLayout().then(setLayout));
       }}
       dailyBackground={settings?.dailyBackground ?? false}
+      displayLocale={settings?.language}
       configured={configured}
       running={status.running}
       reconnectAccounts={settings?.accounts.filter((account) => reconnect.includes(account.accountId)) ?? []}
