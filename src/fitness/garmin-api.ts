@@ -1,4 +1,5 @@
 import { localDateKey } from '../core/dates';
+import { normalizeGarminLookback } from '../core/garmin-lookback';
 import type { GarminSummary, Workout } from './models';
 
 const GARMIN_ORIGIN = 'https://personal.connectapi.garmin.com';
@@ -132,14 +133,19 @@ export function createGarminApi(fetchImpl: typeof fetch, now = () => new Date())
     return await response.json() as T;
   }
 
-  async function collect(token: GarminToken, timeZone: string): Promise<GarminSummary> {
+  async function collect(token: GarminToken, timeZone: string, lookback = 1): Promise<GarminSummary> {
     const date = now();
     const day = localDateKey(date, timeZone);
-    const [activity, sleep, battery] = await Promise.allSettled([
-      get<Activity[]>('/activitylist-service/activities/search/activities', { start: '0', limit: '1' }, token),
+    const days = normalizeGarminLookback(lookback);
+    const midnight = Date.parse(`${day}T00:00:00Z`);
+    const earlierDays = Array.from({ length: days - 1 }, (_, index) =>
+      new Date(midnight - (index + 1) * 86_400_000).toISOString().slice(0, 10));
+    const [activity, sleep, battery, ...earlierSleep] = await Promise.allSettled([
+      get<Activity[]>('/activitylist-service/activities/search/activities', { start: '0', limit: days === 1 ? '1' : String(days * 6) }, token),
       get<Sleep>('/sleep-service/sleep/dailySleep', { date: day }, token),
       get<BatteryReport[]>('/wellness-service/wellness/bodyBattery/reports/daily', { startDate: day, endDate: day }, token),
-    ]);
+      ...earlierDays.map((date) => get<Sleep>('/sleep-service/sleep/dailySleep', { date }, token)),
+    ] as const);
 
     const unavailable: string[] = [];
     const sections = [[activity, 'Latest workout'], [sleep, 'Sleep'], [battery, 'Body Battery']] as const;
@@ -149,14 +155,36 @@ export function createGarminApi(fetchImpl: typeof fetch, now = () => new Date())
       unavailable.push(label);
     }
     if (unavailable.length === sections.length && activity.status === 'rejected') throw activity.reason;
+    for (const result of earlierSleep) {
+      if (result.status === 'rejected' && result.reason instanceof GarminHttpError && result.reason.status === 401) throw result.reason;
+    }
+    if (earlierSleep.some(({ status }) => status === 'rejected')) unavailable.push('Sleep history');
+    const workout = activity.status === 'fulfilled' ? garminWorkout(activity.value?.[0]) : undefined;
+    const sleepSeconds = sleep.status === 'fulfilled' ? positiveNumber(sleep.value?.sleepTimeSeconds) : undefined;
+    const windowStart = earlierDays.at(-1);
+    const workouts = windowStart && activity.status === 'fulfilled'
+      ? (activity.value ?? []).map(garminWorkout)
+        .filter((entry): entry is Workout => !!entry && entry.date >= windowStart && entry.date <= day)
+      : undefined;
 
     return {
       day,
       syncedAt: date.toISOString(),
-      workout: activity.status === 'fulfilled' ? garminWorkout(activity.value?.[0]) : undefined,
-      sleepSeconds: sleep.status === 'fulfilled' ? positiveNumber(sleep.value?.sleepTimeSeconds) : undefined,
+      workout,
+      sleepSeconds,
       bodyBattery: battery.status === 'fulfilled' ? latestBodyBattery(battery.value ?? [], day) : undefined,
       unavailable,
+      ...(days > 1 ? {
+        history: {
+          days,
+          sleepSeconds: [sleep, ...earlierSleep].flatMap((result) => {
+            const seconds = result.status === 'fulfilled' ? positiveNumber(result.value?.sleepTimeSeconds) : undefined;
+            return seconds && seconds <= 86_400 ? [seconds] : [];
+          }),
+          workoutCount: workouts?.length,
+          workoutSeconds: workouts?.reduce((total, entry) => total + (entry.durationSeconds ?? 0), 0),
+        },
+      } : {}),
     };
   }
 

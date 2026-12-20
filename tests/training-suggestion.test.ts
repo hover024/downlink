@@ -25,4 +25,18 @@ describe('local Garmin training suggestions', () => {
     expect(suggest({ ...fresh, day: '2026-12-19' })).toBeUndefined();
     expect(suggest({ ...fresh, sleepSeconds: 0, bodyBattery: undefined })).toBeUndefined();
   });
+
+  it('uses several short nights to suggest easier movement despite good readings today', () => {
+    const history = { days: 3, sleepSeconds: [8 * 3600, 5 * 3600, 5 * 3600], workoutCount: 2, workoutSeconds: 5400 };
+    expect(suggest({ ...fresh, history })).toMatchObject({
+      focus: 'Easy movement',
+      reasons: ['Sleep 8 h 0 min', 'Body Battery 75/100', 'Average sleep 6 h 0 min over 3 nights', 'Training 1 h 30 min over 3 days'],
+    });
+  });
+
+  it('uses accumulated training even if no single workout forces recovery', () => {
+    const history = { days: 3, sleepSeconds: [8 * 3600, 8 * 3600, 8 * 3600], workoutCount: 3, workoutSeconds: 3 * 45 * 60 };
+    expect(suggest({ ...fresh, history })?.focus).toBe('Easy movement');
+    expect(suggest({ ...fresh, history: { ...history, workoutCount: 1 } })?.focus).toBe('Regular routine');
+  });
 });

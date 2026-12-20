@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { garminData } from '../../core/data-permissions';
+import { MAX_GARMIN_LOOKBACK } from '../../core/garmin-lookback';
 import { GARMIN_PERMISSION } from '../../fitness/garmin-api';
 import { sendGarmin } from '../../fitness/messages';
 import { clearStravaCard, GARMIN_CARD, saveStravaCard, STRAVA_CARD } from '../../fitness/storage';
@@ -7,7 +8,11 @@ import { createStravaDemo, readStravaFile } from '../../fitness/strava';
 import { useFitnessCard } from '../../fitness/use-card';
 import { requestDataPermissions } from '../../lib/data-consent';
 
-export function FitnessSettings({ dataPermissions }: { dataPermissions: boolean }) {
+export function FitnessSettings({ dataPermissions, lookbackDays, onChangeLookback }: {
+  dataPermissions: boolean;
+  lookbackDays: number;
+  onChangeLookback: (days: number) => void;
+}) {
   const garmin = useFitnessCard(GARMIN_CARD);
   const strava = useFitnessCard(STRAVA_CARD);
   const [apiKey, setApiKey] = useState('');
@@ -77,6 +82,16 @@ export function FitnessSettings({ dataPermissions }: { dataPermissions: boolean 
             </div>
           </form>
         )}
+        <label className="field">
+          <span className="label">Training history</span>
+          <select value={lookbackDays} onChange={(event) => onChangeLookback(Number(event.target.value))}>
+            {Array.from({ length: MAX_GARMIN_LOOKBACK }, (_, index) => {
+              const days = index + 1;
+              return <option key={days} value={days}>{days} {days === 1 ? 'day' : 'days'}</option>;
+            })}
+          </select>
+          <span className="help">Save the setting, then choose Update Garmin in the brief to apply it now.</span>
+        </label>
       </div>
       <div className="source">
         <h3 className="fitness-source-title">Strava export</h3>

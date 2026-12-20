@@ -1,4 +1,5 @@
 import { modelDestination } from './host-permissions';
+import { DEFAULT_GARMIN_LOOKBACK, normalizeGarminLookback } from './garmin-lookback';
 import { MAIL_LOOKBACK_HOURS } from './mail-window';
 import type { Account, ProviderConfig, SourceInstance } from './types';
 
@@ -11,6 +12,7 @@ export interface Settings {
   briefTime: string;
   openBriefOnSchedule: boolean;
   dailyBackground: boolean;
+  garminLookbackDays: number;
   /** Language of the brief, BCP 47 (`ru`, `en`, `pl`...). */
   language: string;
   /** Free text the model gets as extra guidance: role, priorities, tone. */
@@ -34,6 +36,7 @@ export function defaultSettings(): Settings {
     briefTime: '07:30',
     openBriefOnSchedule: true,
     dailyBackground: false,
+    garminLookbackDays: DEFAULT_GARMIN_LOOKBACK,
     language: 'en',
     persona: '',
     provider: { id: 'anthropic', apiKey: '', model: DEFAULT_MODEL },
@@ -58,6 +61,7 @@ export function normalizeSettings(raw: unknown): Settings {
     briefTime: s.briefTime ?? base.briefTime,
     openBriefOnSchedule: typeof s.openBriefOnSchedule === 'boolean' ? s.openBriefOnSchedule : base.openBriefOnSchedule,
     dailyBackground: s.dailyBackground === true,
+    garminLookbackDays: normalizeGarminLookback(s.garminLookbackDays),
     language: s.language ?? base.language,
     persona: s.persona ?? base.persona,
     provider: bound ? provider : { ...provider, apiKey: '' },

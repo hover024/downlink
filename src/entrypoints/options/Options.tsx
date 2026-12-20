@@ -365,7 +365,8 @@ export function Options() {
         </div>
       </section>
 
-      <FitnessSettings dataPermissions={dataPermissions} />
+      <FitnessSettings dataPermissions={dataPermissions} lookbackDays={settings.garminLookbackDays}
+        onChangeLookback={(garminLookbackDays) => update({ garminLookbackDays })} />
 
       <div className="savebar">
         <button className="primary" disabled={saving} onClick={() => void onSave(false)}>

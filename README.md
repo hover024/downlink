@@ -57,7 +57,7 @@ flowchart LR
 | Google Calendar | Today's events from the primary calendar | macOS only, advanced: requires building a native helper (Xcode Command Line Tools). |
 | GitHub Notifications | Unread review requests, mentions and team mentions | [Connect GitHub using Device Flow](docs/setup-github.md). |
 | RSS / Atom feed | Recent headlines and short previews from public feeds | Add one source per feed using its final HTTPS URL. |
-| Weather (Open-Meteo) | Daily summary, plus a cycling (wind/rain) or astronomy (cloud cover tonight) focus | Free, no key. |
+| Weather (Open-Meteo) | Illustrated daily forecast with temperature, rain and wind, plus a scrollable hourly forecast | Free, with optional cycling or astronomy notes. |
 | Reminders & countdowns | `2027-03-01 Lease buyout` countdowns and `monthly 20-30 …` reminders | Fully local data. |
 
 ### Gmail and Google Calendar
@@ -74,7 +74,7 @@ For AI summaries of requests and deadlines in your mail, choose **Send to the mo
 
 The Downlink tab can also show fitness data under **Settings → Fitness**. These cards are stored in the browser and stay outside the AI brief.
 
-The Garmin card uses today’s available sleep, Body Battery and recent workout to suggest a comfortable training focus. It explains which readings informed the suggestion and waits for fresh data before suggesting an activity.
+The Garmin card uses today’s sleep and Body Battery alongside recent sleep and workouts to suggest a comfortable training focus. Under **Settings → Fitness → Training history**, choose 1–7 days (3 by default). Save, then choose **Update Garmin** to apply the window immediately. The card explains which readings informed the suggestion and waits for fresh readings before suggesting an activity.
 
 | Card | What it shows | Setup |
 | --- | --- | --- |

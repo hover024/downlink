@@ -13,6 +13,12 @@ export interface GarminSummary {
   sleepSeconds?: number;
   bodyBattery?: number;
   unavailable: string[];
+  history?: {
+    days: number;
+    sleepSeconds: number[];
+    workoutCount?: number;
+    workoutSeconds?: number;
+  };
 }
 
 export interface GarminCard {

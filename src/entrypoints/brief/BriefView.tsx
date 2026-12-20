@@ -5,11 +5,13 @@ import { useEffect, useState } from 'react';
 import type { BriefRefresh } from '../../core/brief-refresh';
 import { localDateKey } from '../../core/dates';
 import type { Account, BriefItem, BriefResult } from '../../core/types';
+import { isDailyForecast } from '../../core/weather-forecast';
 import type { BackgroundResult } from '../../lib/daily-background';
 import { send } from '../../lib/messages';
 import type { GithubReviews } from '../../lib/oauth/github-reviews';
 import { demoBackground, sampleGarmin } from './demo';
 import { BRIEF_LAYOUTS, normalizeBriefLayout, type BriefLayout } from './layout';
+import { WeatherPanel } from './WeatherPanel';
 
 interface Props {
   brief: BriefResult | null;
@@ -106,7 +108,17 @@ export function BriefView({
   const byId = new Map((brief?.items ?? []).map((i) => [i.id, i]));
 
   // Keep the outcome visible for successful sources that found nothing.
-  const rawGroups = (brief?.groups ?? []).filter((g) => !doc || g.privacy === 'local' || g.itemIds.length === 0);
+  const forecasts = brief && Number.isFinite(Date.parse(brief.generatedAt)) && localDateKey(new Date(brief.generatedAt), zone) === day
+    ? brief.items.filter(isDailyForecast) : [];
+  const forecastIds = new Set(forecasts.map(({ id }) => id));
+  const rawGroups = (brief?.groups ?? []).filter((group) => !doc || group.privacy === 'local' || group.itemIds.length === 0)
+    .flatMap((group) => {
+      const itemIds = group.itemIds.filter((id) => !forecastIds.has(id));
+      return itemIds.length || !group.itemIds.length ? [{ ...group, itemIds }] : [];
+    });
+  const weatherPanel = forecasts.length > 0 ? (
+    <div className="weather-stack">{forecasts.map((forecast) => <WeatherPanel key={forecast.id} forecast={forecast} />)}</div>
+  ) : null;
   const reviewPanel = !demo && (reviews || reviewError) ? (
     <section className="card review-card" aria-label="GitHub review requests">
       <h2>GitHub review requests <span className="tag">local only</span></h2>
@@ -120,7 +132,7 @@ export function BriefView({
   const fitnessPanel = demo || garmin || strava
     ? <FitnessPanel garmin={demo ? sampleGarmin(now, zone) : garmin} strava={demo ? undefined : strava} now={now} demo={demo} />
     : null;
-  const showSidebar = layout === 'dashboard' && Boolean(reviewPanel || fitnessPanel) && Boolean(doc || rawGroups.length);
+  const showSidebar = layout === 'dashboard' && Boolean(weatherPanel || reviewPanel || fitnessPanel) && Boolean(doc || rawGroups.length);
 
   return (
     <main className={photo ? 'page with-photo' : 'page'} data-layout={layout}>
@@ -179,6 +191,7 @@ export function BriefView({
         </aside>
       )}
       {!showSidebar && reviewPanel}
+      {!showSidebar && weatherPanel}
 
       {!demo && empty && (
         <section className="empty">
@@ -261,7 +274,8 @@ export function BriefView({
           )}
         </div>
         {showSidebar && (
-          <aside className="brief-sidebar" aria-label="Reviews and fitness">
+          <aside className="brief-sidebar" aria-label="Weather, reviews and fitness">
+            {weatherPanel}
             {reviewPanel}
             {fitnessPanel}
           </aside>

@@ -1,5 +1,6 @@
 import type { BriefResult } from '../../core/types';
 import { localDateKey } from '../../core/dates';
+import { HOURLY_FORECAST_KEY } from '../../core/weather-forecast';
 import type { GarminCard } from '../../fitness/models';
 import type { BackgroundPhoto } from '../../lib/wikimedia-background';
 
@@ -19,6 +20,7 @@ export function sampleGarmin(now: Date, zone: string): GarminCard {
       day: localDateKey(now, zone), syncedAt: now.toISOString(), sleepSeconds: 5 * 3600 + 45 * 60, bodyBattery: 24,
       workout: { id: 'demo-ride', name: 'Evening ride', date: localDateKey(new Date(now.getTime() - 86_400_000), zone),
         durationSeconds: 82 * 60, distanceKm: 31.4 },
+      history: { days: 3, sleepSeconds: [5 * 3600 + 45 * 60, 6 * 3600, 7 * 3600], workoutCount: 2, workoutSeconds: 7_200 },
       unavailable: [],
     },
   };
@@ -27,7 +29,19 @@ export function sampleGarmin(now: Date, zone: string): GarminCard {
 export function sampleBrief(): BriefResult {
   return {
     generatedAt: new Date().toISOString(),
-    items: [],
+    items: [{
+      id: 'demo-forecast',
+      sourceId: 'weather',
+      kind: 'weather',
+      title: 'Weather today in Gdańsk',
+      meta: {
+        tempMaxC: 16, tempMinC: 9, weatherCode: 2, rainChanceMaxPct: 60, windMaxKmh: 18,
+        [HOURLY_FORECAST_KEY]: JSON.stringify(Array.from({ length: 24 }, (_, hour) => ({
+          time: `${String(hour).padStart(2, '0')}:00`, temperature: Math.round(12.5 + 3.5 * Math.cos((hour - 15) / 4)),
+          rain: hour >= 17 ? 60 : 10, code: hour >= 17 ? 61 : 2,
+        }))),
+      },
+    }],
     groups: [],
     errors: [],
     document: {

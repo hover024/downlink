@@ -1,4 +1,5 @@
 import type { BriefBullet, BriefDocument, BriefItem } from './types';
+import { HOURLY_FORECAST_KEY } from './weather-forecast';
 
 /** JSON Schema the model must follow. Kept small on purpose: easy to render, hard to get wrong. */
 export const BRIEF_SCHEMA = {
@@ -75,7 +76,10 @@ function formatItem(item: BriefItem): string {
   if (item.detail) parts.push(`detail=${JSON.stringify(item.detail.slice(0, 600))}`);
   if (item.url) parts.push(`url=${item.url}`);
   if (item.meta) {
-    for (const [k, v] of Object.entries(item.meta)) parts.push(`${k}=${JSON.stringify(v)}`);
+    for (const [k, v] of Object.entries(item.meta)) {
+      if (item.kind === 'weather' && k === HOURLY_FORECAST_KEY) continue;
+      parts.push(`${k}=${JSON.stringify(v)}`);
+    }
   }
   return `- ${parts.join(' | ')}`;
 }
