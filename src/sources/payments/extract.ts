@@ -1,5 +1,5 @@
-import { daysUntil } from '../../core/dates';
-import type { PaymentMail } from './mail';
+import { daysUntil, localDateKey } from '../../core/dates';
+import { DAY_MS, type PaymentMail } from './mail';
 
 export const DEFAULT_PAYMENT_KEYWORDS = [
   'faktura', 'faktura VAT', 'do zapłaty', 'termin płatności', 'przypomnienie o płatności',
@@ -11,29 +11,43 @@ const PAID_TERMS = ['płatność otrzymana', 'dziękujemy za wpłatę', 'opłaco
 const PAID_STATEMENT = /(?<![\p{L}\p{N}])(?:płatność otrzymana|dziękujemy za wpłatę|opłacono|payment received|оплачено)(?![\p{L}\p{N}])/iu;
 const PAID_NEGATION = /(?:no payment received|payment not received|not paid|nie opłacono|nie otrzymano|не оплачено|receipt (?:requested|missing|required|needed|pending)|(?:request|awaiting|missing)\s+(?:a |your |payment )?receipt)/iu;
 const QUOTE_HEADER = /^(?:[-– ]*Original Message[-– ]*|W dniu .{1,350} napisa[łl][^:]*:|On .{1,350} wrote:|From:\s*.+\nSent:)/imu;
-const AMOUNT_HINT = /do zapłaty|razem|total(?: due)?|amount due|к оплате/giu;
-const DUE_HINT = /termin płatności|zapłać do|due date|due by|payment due|amount due|оплатить до|срок оплаты|к оплате/giu;
+const AMOUNT_HINT = /do zapłaty|kwota płatności|razem|total(?: due)?|amount due|balance due|к оплате|сумма платежа/giu;
+const DUE_HINT = /termin (?:płatności|zapłaty)|data wymagalności|płatn(?:e|y|a) do|(?:zapłać|opłacić) do|due date|due (?:by|on)|payment due|amount due|pay (?:by|before)|next (?:charge|payment)(?: date)?|renews on|оплатить до|срок (?:оплаты|платежа)|к оплате/giu;
+const INVOICE_SUBJECT = /^(?:(?:re|fw|fwd|odp|pd):\s*)*(?:(?:twoja |new |your |e-)?(?:faktur[ayę]|invoice|rachunek|сч[её]т)|przypomnienie o płatności|payment reminder)(?![\p{L}\d])/iu;
+const INVOICE_TEXT = /faktur[ayę]|invoice|rachunek|сч[её]т|amount due|do zapłaty|к оплате/iu;
+const PAYMENT_REQUEST = /termin (?:płatności|zapłaty)|płatne do|do zapłaty|amount due|payment due|balance due|next (?:charge|payment)|оплатить до|срок оплаты|к оплате/iu;
+const SOFT_DUE_HINT = /data płatności|scheduled payment date|дата предстоящего платежа/giu;
+const DATE_CONTEXT_BREAK = /(?:wystawion[aoey]|data wystawienia|issued|invoice date|order date|date of purchase|delivery|wysyłk|zamówienia|дата выставления|дата заказа)/iu;
 const MONTHS = [
-  ['stycznia', 'january', 'jan'], ['lutego', 'february', 'feb'], ['marca', 'march', 'mar'],
-  ['kwietnia', 'april', 'apr'], ['maja', 'may'], ['czerwca', 'june', 'jun'],
-  ['lipca', 'july', 'jul'], ['sierpnia', 'august', 'aug'], ['września', 'september', 'sep', 'sept'],
-  ['października', 'october', 'oct'], ['listopada', 'november', 'nov'], ['grudnia', 'december', 'dec'],
+  ['stycznia', 'january', 'jan', 'января'], ['lutego', 'february', 'feb', 'февраля'], ['marca', 'march', 'mar', 'марта'],
+  ['kwietnia', 'april', 'apr', 'апреля'], ['maja', 'may', 'мая'], ['czerwca', 'june', 'jun', 'июня'],
+  ['lipca', 'july', 'jul', 'июля'], ['sierpnia', 'august', 'aug', 'августа'], ['września', 'september', 'sep', 'sept', 'сентября'],
+  ['października', 'october', 'oct', 'октября'], ['listopada', 'november', 'nov', 'ноября'], ['grudnia', 'december', 'dec', 'декабря'],
 ];
 const monthWords = MONTHS.flat().join('|');
 const DATE = new RegExp(
-  String.raw`(?<![\p{L}\p{N}])(?:(\d{4})-(\d\d)-(\d\d)|(\d{1,2})\.(\d{1,2})\.(\d{4})|(\d{1,2})[ \t]+(${monthWords})\.?[ \t]+(\d{4})|(${monthWords})\.?[ \t]+(\d{1,2}),?[ \t]+(\d{4}))(?!\d)`,
+  String.raw`(?<![\p{L}\p{N}/-])(?:(\d{4})[-./](\d{1,2})[-./](\d{1,2})|(\d{1,2})[-./](\d{1,2})[-./](\d{4})|(\d{1,2})[ \t\n]+(${monthWords})\.?(?:[ \t\n]+(\d{4}))?|(${monthWords})\.?[ \t\n]+(\d{1,2})(?:,?[ \t\n]+(\d{4}))?)(?![\p{L}\p{N}/-])`,
   'giu',
 );
+const DATE_RANGE_END = /(?<=\d[-–—])(\d{1,2})\.(\d{1,2})\.(\d{4})(?![\p{L}\p{N}])/gu;
 const amountNumber = String.raw`(?:\d{1,3}(?:[ .,\u00a0\u202f]\d{3})+|\d+)(?:[.,]\d{1,2})?`;
 const signedAmount = String.raw`(?:[-−][ \t\u00a0]*)?${amountNumber}`;
+const amountGap = String.raw`[ \t\u00a0\u202f]*(?:\n[ \t\u00a0\u202f]*)?`;
 const currencySymbol = '[€$£₽]';
 const currencyPrefix = '(?:PLN|EUR|USD|GBP|RUB|CZK|CHF|CAD|AUD|' + currencySymbol + ')';
-const currencySuffix = '(?:PLN|EUR|USD|GBP|RUB|CZK|CHF|CAD|AUD|zł|руб(?:\\.|лей|ля)?|' + currencySymbol + ')';
+const currencySuffix = '(?:PLN|EUR|USD|GBP|RUB|CZK|CHF|CAD|AUD|zł(?:oty|ote|otych)?|euro|руб(?:\\.|лей|ля)?|' + currencySymbol + ')';
 const AMOUNT = new RegExp(
-  String.raw`(?<![\p{L}\p{N}.,])(?:(?:([-−])[ \t]*)?(${currencyPrefix})[ \t\u00a0]*(${signedAmount})|(${signedAmount})[ \t\u00a0]*(${currencySuffix}))(?![\p{L}\p{N}])`,
+  String.raw`(?<![\p{L}\p{N}.,/])(?:(?:([-−])[ \t]*)?(${currencyPrefix})${amountGap}(${signedAmount})|(${signedAmount})${amountGap}(${currencySuffix}))(?![\p{L}\p{N}])`,
   'giu',
 );
-const CURRENCIES: Record<string, string> = { 'ZŁ': 'PLN', '€': 'EUR', '$': 'USD', '£': 'GBP', '₽': 'RUB' };
+const CURRENCY_LABEL = new RegExp(
+  String.raw`(?:kwota(?: (?:płatności|należności|do zapłaty|brutto))?(?: w|[ \t]*[[(])|amount in|сумма в|waluta\s*:|currency\s*:|валюта\s*:)${amountGap}(${currencySuffix})(?!\p{L})`,
+  'giu',
+);
+const LABELED_TOTAL = new RegExp(String.raw`(?:do zapłaty|amount due|balance due|к оплате)[ \t]*:?${amountGap}(${signedAmount})(?![\p{L}\d]|[.,/-]\d)`, 'giu');
+const INVOICE_TABLE_HEADER = /(?:^|\n)[^\S\n]*data wystawienia[^\S\n]*\n[^\S\n]*(?:data płatności|termin płatności)[^\S\n]*\n[^\S\n]*kwota[^\n]*\n/iu;
+const TABLE_ROW = /^[^\S\n]*[\p{L}\d/-]+\s*\n[^\S\n]*(\d{1,2}\.\d{1,2}\.\d{4})[^\S\n]*\n[^\S\n]*(\d{1,2}\.\d{1,2}\.\d{4})[^\S\n]*\n[^\S\n]*\d[\d .,  ]*[^\S\n]*(?:\n|$)/u;
+const CURRENCIES: Record<string, string> = { EURO: 'EUR', '€': 'EUR', '$': 'USD', '£': 'GBP', '₽': 'RUB' };
 
 interface Match<T> { value: T; start: number; end: number }
 export interface Money { amount: number; currency: string }
@@ -56,9 +70,11 @@ export function paymentSearchTerms(keywords: readonly string[]): string[] {
 }
 
 export function stripQuotedMail(body: string): string {
-  const clean = body.replace(/\r\n?/g, '\n').normalize('NFC');
+  const clean = body.replace(/\r\n?|\u2028|\u2029/g, '\n')
+    .replace(/[\u00ad\u034f\u200b\u200e\u200f\u2060\ufeff]/g, '').normalize('NFC');
   const footer = clean.search(QUOTE_HEADER);
-  return (footer < 0 ? clean : clean.slice(0, footer)).split('\n').filter((line) => !/^\s*>/.test(line)).join('\n').trim();
+  return (footer < 0 ? clean : clean.slice(0, footer)).split('\n').filter((line) => !/^\s*>/.test(line))
+    .join('\n').replace(/\n(?:[ \t]*\n)+/g, '\n').trim();
 }
 
 function locate<T>(text: string, re: RegExp, parse: (match: RegExpMatchArray) => T | undefined): Match<T>[] {
@@ -69,32 +85,60 @@ function locate<T>(text: string, re: RegExp, parse: (match: RegExpMatchArray) =>
   });
 }
 
-function moneyFromMatch(match: RegExpMatchArray): Money | undefined {
-  const signed = match[3] ?? match[4]!;
-  if (match[1] || /^[-−]/.test(signed)) return undefined;
+function currencyCode(unit: string): string {
+  const uppercase = unit.toUpperCase();
+  return uppercase.startsWith('РУБ') ? 'RUB' : uppercase.startsWith('ZŁ') ? 'PLN' : CURRENCIES[uppercase] ?? uppercase;
+}
+
+function parseMoney(signed: string, currency: string): Money | undefined {
+  if (/^[-−]/.test(signed)) return undefined;
   const number = signed.replace(/[ \u00a0\u202f]/g, '');
   const decimal = /[.,](\d{1,2})$/.exec(number);
   const integer = number.slice(0, decimal?.index ?? number.length).replace(/[.,]/g, '');
   const amount = Number(integer + (decimal ? '.' + decimal[1] : ''));
   if (!Number.isFinite(amount) || amount <= 0 || amount > 999_999_999) return undefined;
-  const unit = (match[2] ?? match[5]!).toUpperCase();
-  return { amount, currency: unit.startsWith('РУБ') ? 'RUB' : CURRENCIES[unit] ?? unit };
+  return { amount, currency };
 }
 
-function dateFromMatch(match: RegExpMatchArray): string | undefined {
-  const year = Number(match[1] ?? match[6] ?? match[9] ?? match[12]);
-  const monthWord = match[8] ?? match[10];
-  const month = monthWord
-    ? MONTHS.findIndex((entry) => entry.includes(monthWord.toLowerCase())) + 1
-    : Number(match[2] ?? match[5]);
-  const day = Number(match[3] ?? match[4] ?? match[7] ?? match[11]);
-  if (year < 1900 || year > 2200 || !month || !day) return undefined;
+function moneyFromMatch(match: RegExpMatchArray): Money | undefined {
+  return match[1] ? undefined : parseMoney(match[3] ?? match[4]!, currencyCode(match[2] ?? match[5]!));
+}
+
+function calendarDate(year: number, month: number, day: number): string | undefined {
+  if (!Number.isInteger(year) || year < 1900 || year > 2200 || !month || !day) return undefined;
   const iso = new Date(Date.UTC(year, month - 1, day)).toISOString().slice(0, 10);
   return iso === [year, String(month).padStart(2, '0'), String(day).padStart(2, '0')].join('-') ? iso : undefined;
 }
 
-function precedingHint<T>(match: Match<T>, hints: readonly Match<string>[], maxGap: number): number {
-  return Math.min(Infinity, ...hints.map(({ end }) => match.start >= end && match.start - end <= maxGap ? match.start - end : Infinity));
+function dateFromMatch(match: RegExpMatchArray, receivedDay: string): string | undefined {
+  const quotedYear = match[1] ?? match[6] ?? match[9] ?? match[12];
+  const monthWord = match[8] ?? match[10];
+  let month = monthWord
+    ? MONTHS.findIndex((entry) => entry.includes(monthWord.toLowerCase())) + 1
+    : Number(match[2] ?? match[5]);
+  let day = Number(match[3] ?? match[4] ?? match[7] ?? match[11]);
+  // Slash dates can be day-first or month-first. Accept the unambiguous forms.
+  if (match[4] && match[0].includes('/')) {
+    if (day <= 12 && month <= 12 && day !== month) return undefined;
+    if (month > 12 && day <= 12) [day, month] = [month, day];
+  }
+  if (quotedYear) return calendarDate(Number(quotedYear), month, day);
+  const year = Number(receivedDay.slice(0, 4));
+  const received = Date.parse(receivedDay);
+  const dates = [year, year - 1, year + 1].map((candidate) => calendarDate(candidate, month, day))
+    .filter((date): date is string => date !== undefined);
+  const closest = dates.sort((a, b) => Math.abs(Date.parse(a) - received) - Math.abs(Date.parse(b) - received))[0];
+  return closest && Math.abs(Date.parse(closest) - received) <= 183 * DAY_MS ? closest : undefined;
+}
+
+function precedingHint<T>(match: Match<T>, hints: readonly Match<string>[], maxGap: number, text?: string): number {
+  let nearest = Infinity;
+  for (const { end } of hints) {
+    const gap = match.start - end;
+    if (gap < 0 || gap > maxGap || (text && DATE_CONTEXT_BREAK.test(text.slice(end, match.start)))) continue;
+    nearest = Math.min(nearest, gap);
+  }
+  return nearest;
 }
 
 function matchingWindows(text: string, matches: readonly Match<unknown>[]): string {
@@ -114,32 +158,82 @@ function matchesKeyword(text: string, keywords: readonly string[]): boolean {
   return keywords.some((term) => haystack.includes(' ' + term.toLowerCase().replace(/-+/g, ' ') + ' '));
 }
 
+function tableDeadline(text: string, cutoff: string): Match<string> | undefined {
+  const header = INVOICE_TABLE_HEADER.exec(text);
+  if (!header || !PAYMENT_REQUEST.test(text)) return undefined;
+  const deadlines: Match<string>[] = [];
+  let offset = header.index + header[0].length;
+  // The issuer's export flattens the header and each invoice row to four lines.
+  for (let count = 0; count < 60; count++) {
+    const row = TABLE_ROW.exec(text.slice(offset));
+    if (!row) break;
+    const [day, month, year] = row[2]!.split('.').map(Number);
+    const due = calendarDate(year!, month!, day!);
+    const start = offset + row[0].lastIndexOf(row[2]!);
+    if (due) deadlines.push({ value: due, start, end: start + row[2]!.length });
+    offset += row[0].length;
+  }
+  deadlines.sort((a, b) => a.value.localeCompare(b.value));
+  return deadlines.find(({ value }) => value >= cutoff) ?? deadlines.at(-1);
+}
+
+function findFields(text: string, receivedDay: string, invoice: boolean, cutoff: string) {
+  const amounts = locate(text, AMOUNT, moneyFromMatch);
+  const amountHints = locate(text, AMOUNT_HINT, (match) => match[0]);
+  const directMoney = amounts.sort((a, b) => precedingHint(a, amountHints, 48) - precedingHint(b, amountHints, 48))[0];
+  const currencies = new Set([...text.matchAll(CURRENCY_LABEL)].map((match) => currencyCode(match[1]!)));
+  const [currency] = currencies;
+  const labelledTotal = currency && currencies.size === 1 && (!directMoney || !Number.isFinite(precedingHint(directMoney, amountHints, 48)))
+    ? locate(text, LABELED_TOTAL, (match) => parseMoney(match[1]!, currency))[0] : undefined;
+  const money = labelledTotal ?? directMoney;
+  const dates = [
+    ...locate(text, DATE, (match) => dateFromMatch(match, receivedDay)),
+    ...locate(text, DATE_RANGE_END, (match) => calendarDate(Number(match[3]), Number(match[2]), Number(match[1]))),
+  ];
+  const near = (hints: Match<string>[], maxGap: number, earliest?: string) => dates
+    .map((date) => ({ date, distance: precedingHint(date, hints, maxGap, text) }))
+    .filter(({ date, distance }) => Number.isFinite(distance) && (!earliest || date.value >= earliest))
+    .sort((a, b) => a.distance - b.distance)[0]?.date;
+  const due = (invoice ? tableDeadline(text, cutoff) : undefined)
+    ?? near(locate(text, DUE_HINT, (match) => match[0]), 55)
+    ?? (invoice ? near(locate(text, SOFT_DUE_HINT, (match) => match[0]), 30, receivedDay) : undefined);
+  return { money, due };
+}
+
 export function collectPaymentCandidates(
   messages: readonly PaymentMail[], keywords: readonly string[], now: Date, zone: string, overdueGraceDays: number,
 ): PaymentCandidate[] {
   const threads = new Set<string>();
   const ordered = [...messages].sort((a, b) => b.received - a.received);
   const candidates: PaymentCandidate[] = [];
+  const cutoff = new Date(Date.parse(localDateKey(now, zone)) - overdueGraceDays * DAY_MS).toISOString().slice(0, 10);
   for (const mail of ordered) {
     if (threads.has(mail.threadId)) continue;
-    const body = stripQuotedMail(mail.body);
-    const text = [mail.subject.normalize('NFC'), body].join('\n');
+    const subject = mail.subject.normalize('NFC');
+    const text = [subject, stripQuotedMail(mail.body)].join('\n');
     if (!PAID_NEGATION.test(text) && (PAID_STATEMENT.test(text) || /\breceipt\b/i.test(mail.subject))) {
       threads.add(mail.threadId);
       continue;
     }
-    if (!matchesKeyword(text, keywords)) continue;
+    const alternate = mail.alternateBody ? [subject, stripQuotedMail(mail.alternateBody)].join('\n') : '';
+    if (!matchesKeyword(text, keywords) && !matchesKeyword(alternate, keywords)) continue;
+    const invoiceSubject = INVOICE_SUBJECT.test(subject);
+    if (mail.promotional && !invoiceSubject && !PAYMENT_REQUEST.test(text) && !PAYMENT_REQUEST.test(alternate)) continue;
     threads.add(mail.threadId);
-    const amounts = locate(text, AMOUNT, moneyFromMatch);
-    const amountHints = locate(text, AMOUNT_HINT, (match) => match[0]);
-    const money = amounts.sort((a, b) => precedingHint(a, amountHints, 48) - precedingHint(b, amountHints, 48))[0];
-    const dueHints = locate(text, DUE_HINT, (match) => match[0]);
-    const dates = locate(text, DATE, dateFromMatch).filter((entry) => Number.isFinite(precedingHint(entry, dueHints, 55)));
-    const due = dates.sort((a, b) => precedingHint(a, dueHints, 55) - precedingHint(b, dueHints, 55))[0];
+    const invoice = invoiceSubject || (Boolean(mail.hasAttachments) && (INVOICE_TEXT.test(text) || INVOICE_TEXT.test(alternate)));
+    const receivedDay = localDateKey(new Date(mail.received), zone);
+    const primary = findFields(text, receivedDay, invoice, cutoff);
+    const fallback = alternate && (!primary.money || !primary.due) ? findFields(alternate, receivedDay, invoice, cutoff) : undefined;
+    const money = primary.money ?? fallback?.money;
+    const due = primary.due ?? fallback?.due;
     const daysUntilDue = due ? daysUntil(due.value, now, zone) : undefined;
     if (daysUntilDue !== undefined && daysUntilDue < -overdueGraceDays) continue;
-    const matches = [money, due].filter((match): match is Match<Money> | Match<string> => match !== undefined);
-    candidates.push({ mail, money: money?.value, dueDate: due?.value, daysUntilDue, excerpt: matchingWindows(text, matches) });
+    const excerpt = [
+      matchingWindows(text, [primary.money, primary.due].filter((match) => match !== undefined)),
+      matchingWindows(alternate, [primary.money ? undefined : fallback?.money, primary.due ? undefined : fallback?.due]
+        .filter((match) => match !== undefined)),
+    ].filter(Boolean).join(' … ');
+    candidates.push({ mail, money: money?.value, dueDate: due?.value, daysUntilDue, excerpt });
   }
   return candidates.sort((a, b) => (a.daysUntilDue ?? Infinity) - (b.daysUntilDue ?? Infinity) || b.mail.received - a.mail.received);
 }

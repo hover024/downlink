@@ -58,10 +58,11 @@ function RawItem({ item, onMarkPaid }: { item: BriefItem; onMarkPaid?: (item: Br
   const received = isMail && item.start && Number.isFinite(Date.parse(item.start)) ? receivedDate.format(new Date(item.start)) : null;
   const left = typeof item.meta?.daysLeft === 'number' ? `${item.meta.daysLeft} d` : null;
   const { amount, currency, dueDate, overdue, confidence } = item.meta ?? {};
+  const pdfAvailable = typeof item.meta?.attachmentNames === 'string' && /\.pdf(?:,|$)/i.test(item.meta.attachmentNames);
   const paymentDetails = [
     typeof amount === 'number' ? `${amount.toLocaleString()} ${currency ?? ''}`.trim() : '',
     typeof dueDate === 'string' ? `${overdue ? 'Просрочено с' : 'Оплатить до'} ${dueDate}` : '',
-    confidence === 'low' ? 'Сумма и срок не найдены' : '',
+    confidence === 'low' ? `Сумма и срок не найдены в тексте${pdfAvailable ? ' · Есть PDF' : ''}` : '',
   ].filter(Boolean).join(' · ');
   return (
     <li className="raw-item">
