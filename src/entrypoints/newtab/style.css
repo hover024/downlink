@@ -115,3 +115,4 @@
   .page { padding: 24px 16px 48px; }
   .top { flex-wrap: wrap; gap: 16px; }
 }
+.mark-paid { margin-inline-start: .55rem; padding: 2px 8px; white-space: nowrap; }

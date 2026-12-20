@@ -1,6 +1,7 @@
 import { FitnessSettings } from './FitnessSettings';
 import { useEffect, useId, useState } from 'react';
 import { modelBaseUrl, modelDestination, modelHostPermission } from '../../core/host-permissions';
+import { PAYMENTS_DUE_SOURCE_ID } from '../../core/payment-items';
 import { normalizeSettings, SETTINGS_CONFLICT, updateModelDestination, type Settings } from '../../core/settings';
 import type { Account, PrivacyMode, SettingField, SourceConfig, SourceInstance } from '../../core/types';
 import { send } from '../../lib/messages';
@@ -10,7 +11,8 @@ import { providers } from '../../providers';
 import { sources } from '../../sources';
 import { modelData, sourcePermissions } from '../../sources/permissions';
 import { Integrations } from './Integrations';
-import { addAccountSources, createSource } from './integration-sources';
+import { acceptsAccountProvider, addAccountSources, createSource } from './integration-sources';
+import { PaidPaymentsSettings } from './PaidPaymentsSettings';
 
 const LANGUAGES = [
   { value: 'en', label: 'English' },
@@ -39,7 +41,7 @@ function Field({ field, value, accounts, onChange }: {
   let control: React.ReactNode;
   switch (field.type) {
     case 'account': {
-      const candidates = accounts.filter((account) => account.provider === field.provider);
+      const candidates = accounts.filter((account) => acceptsAccountProvider(field, account.provider));
       control = (
         <select id={id} value={str} onChange={(e) => onChange(e.target.value)}>
           <option value="">Select an account</option>
@@ -147,6 +149,12 @@ function SourceCard({
           </select>
         </label>
       </div>
+      {inst.sourceId === PAYMENTS_DUE_SOURCE_ID && (
+        <>
+          <p className="small muted">Для сводки модели нужен режим Send to the model. Используйте для личной почты: модель получит тему, отправителя, данные платежа и короткие фрагменты письма. Для локального списка выберите Keep local.</p>
+          <PaidPaymentsSettings />
+        </>
+      )}
     </div>
   );
 }
@@ -200,7 +208,7 @@ export function Options() {
         && active.some((s) => s.privacy !== 'local');
       const requirements = active.flatMap((instance) => {
         const source = sources[instance.sourceId];
-        return source ? [sourcePermissions(source, instance.config)] : [];
+        return source ? [sourcePermissions(source, instance.config, settings.accounts)] : [];
       });
       const origins = requirements.flatMap(({ origins }) => origins);
       if (needsModel) origins.push(modelHostPermission(settings.provider));
@@ -234,7 +242,7 @@ export function Options() {
         accounts={settings.accounts}
         instances={settings.sources}
         clientId={settings.oauth.microsoftClientId ?? ''}
-        onAddSource={(source) => update({ sources: [...settings.sources, createSource(source)] })}
+        onAddSource={(source, config) => update({ sources: [...settings.sources, createSource(source, config)] })}
         onAddMicrosoft={(accountId, selected) => {
           update({ sources: addAccountSources(settings.sources, 'microsoft', accountId, selected) });
         }}

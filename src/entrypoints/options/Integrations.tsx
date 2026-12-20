@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { browser } from 'wxt/browser';
 import { accountData } from '../../core/data-permissions';
-import type { Account, Source, SourceInstance } from '../../core/types';
+import type { Account, Source, SourceConfig, SourceInstance } from '../../core/types';
 import { requestDataPermissions } from '../../lib/data-consent';
 import { send } from '../../lib/messages';
 import { GOOGLE_ORIGINS } from '../../lib/oauth/google-config';
@@ -9,6 +9,7 @@ import { validateMicrosoftClientId } from '../../lib/oauth/microsoft';
 import { MICROSOFT_ORIGINS } from '../../lib/oauth/microsoft-config';
 import { loadReconnectAccounts, onKeyChange } from '../../lib/storage';
 import { githubNotificationsSource } from '../../sources/github-notifications';
+import { paymentsDueSource } from '../../sources/payments-due';
 import { GithubConnection } from './GithubConnection';
 import { getAccountServices, standaloneSources } from './integration-sources';
 
@@ -17,14 +18,15 @@ interface Props {
   accounts: Account[];
   instances: SourceInstance[];
   clientId: string;
-  onAddSource: (source: Source) => void;
+  onAddSource: <C extends SourceConfig>(source: Source<C>, config?: SourceConfig) => void;
   onAddMicrosoft: (accountId: string, selected: string[]) => void;
   onAddGoogle: (accountId: string) => void;
 }
 
-type Step = 'catalogue' | 'microsoft' | 'sign-in' | 'gmail' | 'github';
+type Step = 'catalogue' | 'microsoft' | 'sign-in' | 'gmail' | 'github' | 'payments';
 const TITLES: Record<Step, string> = {
   catalogue: 'Add integration', microsoft: 'Microsoft 365', 'sign-in': 'Microsoft sign-in', gmail: 'Google', github: 'GitHub',
+  payments: paymentsDueSource.name,
 };
 type Feedback = { text: string; error?: boolean };
 
@@ -68,6 +70,8 @@ export function Integrations({ dataPermissions, accounts, instances, clientId, o
   const selectedAccount = connected.find((account) => account.accountId === selectedAccountId);
   const services = selectedAccount ? getAccountServices(instances, 'microsoft', selectedAccount.accountId) : [];
   const toAdd = services.filter(({ id, added }) => !added && !unselected.includes(id)).map(({ id }) => id);
+  const paymentAccounts = accounts.filter(({ accountId }) => !reconnect.includes(accountId)
+    && !instances.some((instance) => instance.sourceId === paymentsDueSource.id && instance.config.account === accountId));
 
   useEffect(() => {
     void loadReconnectAccounts().then(setReconnect);
@@ -215,6 +219,13 @@ export function Integrations({ dataPermissions, accounts, instances, clientId, o
               <strong>GitHub</strong>
               <span>{githubNotificationsSource.description}</span>
             </button>
+            <button className="integration-option" onClick={() => {
+              chooseAccount(paymentAccounts[0]?.accountId ?? '');
+              setStep('payments');
+            }}>
+              <strong>{paymentsDueSource.name}</strong>
+              <span>{paymentsDueSource.description}</span>
+            </button>
             {standaloneSources.map((source) => (
               <button className="integration-option" key={source.id} onClick={() => {
                 onAddSource(source);
@@ -237,6 +248,31 @@ export function Integrations({ dataPermissions, accounts, instances, clientId, o
             }}
             onBack={() => setStep('catalogue')}
           />
+        )}
+
+        {step === 'payments' && (
+          <>
+            <p className="small muted">Выберите личный аккаунт. Источник читает найденные письма и передаёт в модель короткие фрагменты и данные платежа, если у модели есть разрешение на это.</p>
+            {paymentAccounts.length ? (
+              <label className="field">
+                <span className="label">Аккаунт</span>
+                <select value={selectedAccountId} onChange={(event) => chooseAccount(event.target.value)}>
+                  {paymentAccounts.map((account) => (
+                    <option key={account.accountId} value={account.accountId}>
+                      {account.provider === 'google' ? 'Gmail' : 'Microsoft 365'} · {account.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : <p className="small muted">Подключите Gmail или Microsoft 365. Для уже добавленного аккаунта источник доступен в настройках.</p>}
+            <div className="account-actions">
+              <button className="primary" disabled={!paymentAccounts.some(({ accountId }) => accountId === selectedAccountId)} onClick={() => {
+                onAddSource(paymentsDueSource, { account: selectedAccountId });
+                finish('Источник «Ждёт оплаты» добавлен. Нажмите Save, чтобы включить его.');
+              }}>Добавить источник</button>
+              <button onClick={() => setStep('catalogue')}>Назад</button>
+            </div>
+          </>
         )}
 
         {step === 'gmail' && (

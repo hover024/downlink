@@ -1,3 +1,4 @@
+import { PAYMENTS_DUE_SOURCE_ID } from './payment-items';
 import type { BriefBullet, BriefDocument, BriefItem } from './types';
 
 /** JSON Schema the model must follow. Kept small on purpose: easy to render, hard to get wrong. */
@@ -71,8 +72,9 @@ function formatItem(item: BriefItem): string {
   if (item.start) parts.push(`start=${item.start}`);
   if (item.end) parts.push(`end=${item.end}`);
   if (item.allDay) parts.push('allDay=true');
-  if (item.detail) parts.push(`detail=${JSON.stringify(item.detail.slice(0, 600))}`);
-  if (item.url) parts.push(`url=${item.url}`);
+  const isPayment = item.sourceId === PAYMENTS_DUE_SOURCE_ID;
+  if (item.detail) parts.push(`detail=${JSON.stringify(item.detail.slice(0, isPayment ? 1000 : 600))}`);
+  if (item.url && !isPayment) parts.push(`url=${item.url}`);
   if (item.meta) {
     for (const [k, v] of Object.entries(item.meta)) parts.push(`${k}=${JSON.stringify(v)}`);
   }

@@ -5,6 +5,7 @@ import type { Settings } from '../core/settings';
 export type Message =
   | { type: 'refresh' }
   | { type: 'check-reviews' }
+  | { type: 'set-payment-paid'; key: string; paid: boolean }
   | { type: 'save-settings'; settings: Omit<Settings, 'accounts' | 'oauth'> }
   | { type: 'connect-microsoft'; clientId: string; accountId?: string }
   | { type: 'connect-google'; accountId?: string }

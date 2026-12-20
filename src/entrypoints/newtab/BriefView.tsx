@@ -3,6 +3,7 @@ import { useFitnessCard } from '../../fitness/use-card';
 import { FitnessPanel } from './FitnessPanel';
 import { useEffect, useState } from 'react';
 import type { BriefRefresh } from '../../core/brief-refresh';
+import { paymentItemKey } from '../../core/payment-items';
 import type { Account, BriefItem, BriefResult } from '../../core/types';
 import type { GithubReviews } from '../../lib/oauth/github-reviews';
 
@@ -18,6 +19,7 @@ interface Props {
   reviewError?: string;
   checkingReviews: boolean;
   onCheckReviews?: () => void;
+  onMarkPaid?: (item: BriefItem) => void;
   onToggleDemo: () => void;
   onRefresh: () => void;
   onOpenSettings: () => void;
@@ -34,7 +36,11 @@ function useClock() {
 
 const time = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
-function RawItem({ item }: { item: BriefItem }) {
+function PaidButton({ item, onMarkPaid }: { item: BriefItem; onMarkPaid: (item: BriefItem) => void }) {
+  return <button className="mark-paid small" aria-label={`Оплачено: ${item.title}`} onClick={() => onMarkPaid(item)}>Оплачено</button>;
+}
+
+function RawItem({ item, onMarkPaid }: { item: BriefItem; onMarkPaid?: (item: BriefItem) => void }) {
   const when = item.start && !item.allDay && item.kind === 'event' ? time(item.start) : null;
   const left = typeof item.meta?.daysLeft === 'number' ? `${item.meta.daysLeft} d` : null;
   return (
@@ -49,6 +55,7 @@ function RawItem({ item }: { item: BriefItem }) {
           item.title
         )}
         {item.detail && <span className="muted"> — {item.detail}</span>}
+        {onMarkPaid && paymentItemKey(item) && <PaidButton item={item} onMarkPaid={onMarkPaid} />}
       </span>
     </li>
   );
@@ -56,7 +63,7 @@ function RawItem({ item }: { item: BriefItem }) {
 
 export function BriefView({
   brief, demo, configured, running, reconnectAccounts, refreshError, refresh,
-  reviews, reviewError, checkingReviews, onCheckReviews, onToggleDemo, onRefresh, onOpenSettings,
+  reviews, reviewError, checkingReviews, onCheckReviews, onMarkPaid, onToggleDemo, onRefresh, onOpenSettings,
 }: Props) {
   const now = useClock();
   const garmin = useFitnessCard(GARMIN_CARD);
@@ -68,7 +75,8 @@ export function BriefView({
   const byId = new Map((brief?.items ?? []).map((i) => [i.id, i]));
 
   // Keep the outcome visible for successful sources that found nothing.
-  const rawGroups = (brief?.groups ?? []).filter((g) => !doc || g.privacy === 'local' || g.itemIds.length === 0);
+  const rawGroups = (brief?.groups ?? []).filter((g) => !doc || g.privacy === 'local' || g.itemIds.length === 0
+    || g.itemIds.some((id) => paymentItemKey(byId.get(id))));
 
   return (
     <main className="page">
@@ -139,7 +147,7 @@ export function BriefView({
 
       {doc && (
         <article className="brief">
-          <h1 className="headline">{doc.headline}</h1>
+          {doc.headline && <h1 className="headline">{doc.headline}</h1>}
           <div className="sections">
             {doc.sections.map((s, si) => (
               <section key={si} className="card">
@@ -147,6 +155,8 @@ export function BriefView({
                 <ul>
                   {s.bullets.map((b, bi) => {
                     const link = b.itemIds?.map((id) => byId.get(id)?.url).find(Boolean);
+                    const payments = (b.itemIds ?? []).map((id) => byId.get(id))
+                      .filter((item): item is BriefItem => Boolean(paymentItemKey(item)));
                     return (
                       <li key={bi} className={`bullet ${b.priority}`}>
                         {link ? (
@@ -156,6 +166,7 @@ export function BriefView({
                         ) : (
                           b.text
                         )}
+                        {onMarkPaid && payments.map((item) => <PaidButton key={item.id} item={item} onMarkPaid={onMarkPaid} />)}
                       </li>
                     );
                   })}
@@ -178,7 +189,7 @@ export function BriefView({
                 <ul>
                   {g.itemIds.map((id) => {
                     const item = byId.get(id);
-                    return item ? <RawItem key={id} item={item} /> : null;
+                    return item ? <RawItem key={id} item={item} onMarkPaid={onMarkPaid} /> : null;
                   })}
                 </ul>
               )}

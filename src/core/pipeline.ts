@@ -10,6 +10,7 @@ export interface PipelineDeps {
   now?: Date;
   timeZone?: string;
   getAccessToken?: SourceContext['getAccessToken'];
+  includeItem?: (item: BriefItem) => boolean;
   allowSource?: (sourceId: string, config: SourceConfig) => Promise<void>;
   /** Browser-specific consent check immediately before a model request. */
   allowModel?: (sourceIds: readonly string[]) => Promise<void>;
@@ -109,7 +110,7 @@ export async function runPipeline(settings: Settings, deps: PipelineDeps): Promi
       ...item,
       id: `${inst.instanceId}:${item.id}`,
       sourceId: inst.sourceId,
-    }));
+    })).filter((item) => deps.includeItem?.(item) ?? true);
     items.push(...own);
     groups.push({ instanceId: inst.instanceId, label: inst.label, privacy: inst.privacy, itemIds: own.map((x) => x.id) });
 

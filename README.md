@@ -50,6 +50,7 @@ flowchart LR
 | Microsoft 365 Mail | Unread Inbox messages, short previews and unread count | Supports accounts in several tenants. |
 | Microsoft Teams chats | Unread one-to-one and group chat messages | Uses Graph's read timestamp. |
 | Gmail Inbox | Inbox messages received today, with an unread-only filter | macOS only, advanced: requires building a native helper (Xcode Command Line Tools). |
+| Ждёт оплаты | Amounts and due dates from matching Gmail or Microsoft 365 mail | Searches 45 days by default. Uses read-only access and keeps paid marks on the device. |
 | Google Calendar | Today's events from the primary calendar | macOS only, advanced: requires building a native helper (Xcode Command Line Tools). |
 | GitHub Notifications | Unread review requests, mentions and team mentions | [Connect GitHub using Device Flow](docs/setup-github.md). |
 | RSS / Atom feed | Recent headlines and short previews from public feeds | Add one source per feed using its final HTTPS URL. |
@@ -60,7 +61,20 @@ flowchart LR
 
 Gmail and Google Calendar are macOS only, advanced: requires building a native helper (Xcode Command Line Tools). Both use the same Google account and helper. Google requires a secret for the Desktop OAuth client, so the helper stores that secret and the refresh token in your login Keychain. The extension receives short-lived access tokens. Follow the [Google setup guide](docs/setup-gmail.md) to install the helper and connect your account.
 
+### Ждёт оплаты
+
+Under **Settings → + Integration → Ждёт оплаты**, choose a connected personal Gmail or Microsoft 365 account. The default search covers 45 days and reads up to 30 matching messages. Customize the lookback, message count, overdue grace period, or keywords in the source settings.
+
+Downlink reads amounts and dates from the message text. It can show attachment names from Gmail and the attachment flag from Outlook. It never requests attachment content or changes a mailbox. **Оплачено** hides the matching payment from this source in the brief, its linked bullets, and future requests to the model. A different amount or due date in the same thread can appear as a new payment. Use **Показать скрытые** to restore a position. Paid marks are kept locally for 120 days.
+
+With **Send to the model** and model sharing enabled, the model receives the subject, sender, detected payment details and short excerpts around the amount and due date. Use **Keep local** for the source list without model sharing. The separate Gmail and Outlook Inbox sources follow their own settings.
+
+Example for **About you**:
+
+> Добавляй раздел «Ждёт оплаты». Для каждой позиции укажи отправителя, сумму и срок, если они есть. Сначала покажи просроченные платежи и ближайшие сроки. Привязывай пункты к исходным письмам.
+
 ### Fitness cards
+
 
 The new tab can also show fitness data under **Settings → Fitness**. These cards are stored in the browser and stay outside the AI brief.
 
