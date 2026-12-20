@@ -8,6 +8,8 @@ export interface PaymentMail {
   subject: string;
   sender?: string;
   body: string;
+  alternateBody?: string;
+  promotional?: boolean;
   url?: string;
   hasAttachments?: boolean;
   attachmentNames?: string[];

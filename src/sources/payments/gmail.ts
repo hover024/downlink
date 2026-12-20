@@ -59,7 +59,13 @@ function parseParts(payload: Part | undefined) {
   }
   if (payload) walk(payload);
   const text = plain.join('\n').trim();
-  return { body: text || html.map(mailHtmlText).join('\n'), attachmentNames: [...names], hasAttachments };
+  const htmlText = html.map(mailHtmlText).join('\n').trim();
+  return {
+    body: text || htmlText,
+    alternateBody: text && htmlText && htmlText !== text ? htmlText : undefined,
+    attachmentNames: [...names],
+    hasAttachments,
+  };
 }
 
 function mailLink(account: Account, thread: string): string {
@@ -112,6 +118,7 @@ export async function readGmailPayments(ctx: SourceContext, account: Account, da
       received,
       subject: header(mail.payload, 'subject') || '(no subject)',
       sender: header(mail.payload, 'from'),
+      promotional: mail.labelIds?.includes('CATEGORY_PROMOTIONS'),
       url: mailLink(account, thread),
       ...parseParts(mail.payload),
     };

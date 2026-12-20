@@ -35,6 +35,60 @@ describe('payment extraction', () => {
     expect(payment).toMatchObject({ money: undefined, dueDate: undefined, excerpt: '' });
   });
 
+  it('reads split amounts and a scheduled payment date from an invoice', () => {
+    const [payment] = extract([mail('Kwota płatności:\n1\u202f234,56\n\nz\u200bł\nData płatności:\n2026/12/29', {
+      hasAttachments: true,
+    })]);
+    expect(payment).toMatchObject({ money: { amount: 1234.56, currency: 'PLN' }, dueDate: '2026-12-29' });
+  });
+
+  it('uses the invoice currency column for an explicitly labelled total without a unit', () => {
+    const [payment] = extract([mail('Numer faktury\nData płatności\nKwota w zł\n2011223344\n29.12.2026\n42,15\nDo zapłaty:\n42,15.')]);
+    expect(payment?.money).toEqual({ amount: 42.15, currency: 'PLN' });
+    expect(extract([mail('Kwota w zł\nCurrency: EUR\nDo zapłaty:\n42,15')])[0]?.money).toBeUndefined();
+    expect(extract([mail('Kwota w zł\nDo zapłaty:\n-42,15')])[0]?.money).toBeUndefined();
+  });
+
+  it('uses the payment-date column of a flattened invoice table rather than the issue dates', () => {
+    const body = [
+      'Numer faktury', 'Data wystawienia', 'Data płatności', 'Kwota należności [zł]',
+      'F/0101', '04.12.2026', '13.12.2026', '42,15',
+      'F/0102', '12.12.2026', '29.12.2026', '10,00',
+      'Do zapłaty:', '52,15',
+    ].join('\n');
+    expect(extract([mail(body)])[0]).toMatchObject({
+      money: { amount: 52.15, currency: 'PLN' }, dueDate: '2026-12-13', daysUntilDue: -13,
+    });
+    expect(extract([mail(body)], 2)[0]?.dueDate).toBe('2026-12-29');
+  });
+
+  it('reads the end of a labelled payment range with a year on the final date', () => {
+    expect(extract([mail('Срок оплаты в этом месяце:\n01.12-27.12.2026')])[0]?.dueDate).toBe('2026-12-27');
+  });
+
+  it('uses the year near the message date for explicit due dates written with a month name', () => {
+    expect(extract([mail('Płatne do 2 stycznia')])[0]?.dueDate).toBe('2027-01-02');
+    expect(extract([mail('Срок оплаты: 28 декабря')])[0]?.dueDate).toBe('2026-12-28');
+  });
+
+  it('keeps unspecified, ambiguous, and unrelated dates out of the due field', () => {
+    expect(extract([mail('Termin płatności: brak\nData wystawienia: 27.12.2026')])[0]?.dueDate).toBeUndefined();
+    expect(extract([mail('Due date: 01/02/2027')])[0]?.dueDate).toBeUndefined();
+    expect(extract([mail('Invoice number: 123. Data płatności: 2026-12-23')])[0]?.dueDate).toBeUndefined();
+    expect(extract([mail('Due date: 12/29/2026')])[0]?.dueDate).toBe('2026-12-29');
+  });
+
+  it('skips promotional keyword hits while retaining an invoice Gmail categorizes as a promotion', () => {
+    const results = extract([
+      mail('Save! Annual subscription for 49 EUR', { promotional: true, subject: 'Holiday sale', threadId: 'promotion' }),
+      mail('See attached.', {
+        promotional: true, subject: 'Invoice for December', threadId: 'invoice', hasAttachments: true,
+      }),
+    ]);
+    expect(results.map(({ mail: candidate }) => candidate.threadId)).toEqual(['invoice']);
+    expect(results[0]).toMatchObject({ money: undefined, dueDate: undefined });
+  });
+
   it('does not interpret a credit or a request for a missing receipt as a paid invoice', () => {
     const [payment] = extract([
       mail('Amount due: EUR 40.00. Credit: -50,00 PLN', { received: received - 100 }),
@@ -84,15 +138,16 @@ function capture(calls: Call[], input: RequestInfo | URL, init?: RequestInit): U
   return url;
 }
 
-function googleFixture(id: string, amount: number, patch: { labelIds?: string[]; html?: boolean; body?: string } = {}) {
-  const { labelIds = ['INBOX'], html = false, body = 'Amount due EUR ' + amount + '. Due date: 2026-12-27', ...rest } = patch;
+function googleFixture(id: string, amount: number, patch: { labelIds?: string[]; html?: boolean; body?: string; alternateHtml?: string } = {}) {
+  const { labelIds = ['INBOX'], html = false, body = 'Amount due EUR ' + amount + '. Due date: 2026-12-27',
+    alternateHtml = '<p>Amount due USD 999</p>', ...rest } = patch;
   return {
     id, threadId: 'thread-' + id, internalDate: String(received), labelIds, ...rest,
     payload: {
       mimeType: 'multipart/mixed',
       headers: [{ name: 'Subject', value: 'Invoice for ' + id }, { name: 'From', value: 'Vendor <vendor@example.test>' }],
       parts: [
-        { mimeType: 'text/html', body: { data: Buffer.from(html ? body : '<p>Amount due USD 999</p>').toString('base64url') } },
+        { mimeType: 'text/html', body: { data: Buffer.from(html ? body : alternateHtml).toString('base64url') } },
         ...(html ? [] : [{ mimeType: 'text/plain', body: { data: Buffer.from(body).toString('base64url') } }]),
         { mimeType: 'application/pdf', filename: 'fixture.pdf', body: { attachmentId: 'pdf-id' } },
         { mimeType: 'text/plain', filename: 'not-body.txt', body: { data: Buffer.from('Payment received').toString('base64url') } },
@@ -154,6 +209,18 @@ describe('mail adapters', () => {
     const found = await paymentsDueSource.collect(config(google), context(fetch, google));
     expect(found).toHaveLength(2);
     expect(found.every(({ meta, detail }) => meta?.confidence === 'low' && !meta.amount && !detail?.includes('888'))).toBe(true);
+  });
+
+  it('fills only missing fields from the Gmail HTML alternative without fetching attachments', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(async (input) => String(input).includes('/messages?')
+      ? Response.json({ messages: [{ id: 'one' }] })
+      : Response.json(googleFixture('one', 42, {
+        body: 'Amount due EUR 42. Check your invoice.',
+        alternateHtml: '<p>64 EUR</p><p>Płatne do</p><p>27 grudnia</p><blockquote>Due date: 2026-12-28</blockquote>',
+      })));
+    const [payment] = await paymentsDueSource.collect(config(google), context(fetch, google));
+    expect(payment?.meta).toMatchObject({ amount: 42, currency: 'EUR', dueDate: '2026-12-27' });
+    expect(fetch).toHaveBeenCalledTimes(2);
   });
 
   it('uses Graph KQL, excludes folder matches and only loads bodies for eligible search hits', async () => {
