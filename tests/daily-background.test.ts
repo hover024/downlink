@@ -20,7 +20,10 @@ vi.mock('wxt/browser', () => ({
 }));
 vi.mock('../src/lib/storage', () => ({ loadBrief: mocks.loadBrief, loadSettings: mocks.loadSettings }));
 vi.mock('../src/lib/data-consent', () => ({ requireSiteAccess: async () => {} }));
-vi.mock('../src/lib/wikimedia-background', () => ({ BACKGROUND_ORIGINS: [], findBackgroundPhoto: mocks.findBackgroundPhoto }));
+vi.mock(import('../src/lib/wikimedia-background'), async (original) => ({
+  ...await original(),
+  findBackgroundPhoto: mocks.findBackgroundPhoto,
+}));
 
 const now = new Date('2026-12-20T12:00:00Z');
 const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
