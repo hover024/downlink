@@ -1,4 +1,4 @@
-import type { ProviderSettings } from './settings';
+import type { ProviderConfig } from './types';
 
 const LOOPBACK_HOSTS = ['localhost', '127.0.0.1'];
 
@@ -14,7 +14,22 @@ export function webHostPermission(value: string): string {
   return `${url.protocol}//${url.hostname}/*`;
 }
 
-export function modelHostPermission(provider: ProviderSettings): string {
-  const defaultUrl = provider.id === 'anthropic' ? 'https://api.anthropic.com' : 'https://api.openai.com';
-  return webHostPermission(provider.baseUrl || defaultUrl);
+export function modelBaseUrl(provider: ProviderConfig): string {
+  const defaultUrl = provider.id === 'anthropic' ? 'https://api.anthropic.com' : 'https://api.openai.com/v1';
+  const url = new URL(provider.baseUrl?.trim() || defaultUrl);
+  webHostPermission(url.href);
+  if (url.search || url.hash) throw new Error('Use an API base URL without a query or fragment.');
+  return url.href.replace(/\/+$/, '');
+}
+
+export function modelDestination(provider: ProviderConfig): string | undefined {
+  try {
+    return JSON.stringify([provider.id, modelBaseUrl(provider)]);
+  } catch {
+    return undefined;
+  }
+}
+
+export function modelHostPermission(provider: ProviderConfig): string {
+  return webHostPermission(modelBaseUrl(provider));
 }

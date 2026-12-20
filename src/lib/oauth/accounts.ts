@@ -1,5 +1,5 @@
 import { browser } from 'wxt/browser';
-import { normalizeSettings, type Settings } from '../../core/settings';
+import { normalizeSettings, SETTINGS_CONFLICT, type Settings } from '../../core/settings';
 import type { BriefResult } from '../../core/types';
 import { connectGmail, disconnectGmail, GmailHelperError, gmailAccessToken } from './google-local';
 import { authorizeMicrosoft, MicrosoftAuthError, refreshMicrosoft, type MicrosoftTokens } from './microsoft';
@@ -67,12 +67,16 @@ function invalidateOldClient(tokens: TokenStore, reconnect: Set<string>, clientI
   }
 }
 
-export async function savePreferences(preferences: Omit<Settings, 'accounts' | 'oauth'>): Promise<void> {
-  await writeAccountState(async () => {
+export async function savePreferences(preferences: Omit<Settings, 'accounts' | 'oauth'>): Promise<number> {
+  return writeAccountState(async () => {
     const { settings } = await loadAccountState();
-    const next = normalizeSettings({ ...preferences, accounts: settings.accounts, oauth: settings.oauth });
+    if (preferences.revision !== settings.revision) throw new Error(SETTINGS_CONFLICT);
+    const next = normalizeSettings({
+      ...preferences, revision: settings.revision + 1, accounts: settings.accounts, oauth: settings.oauth,
+    });
     const briefInputs = ({ sources, provider, language, persona, modelConsent }: Settings) => [sources, provider, language, persona, modelConsent];
     await updateSettings({ settings: next }, JSON.stringify(briefInputs(next)) !== JSON.stringify(briefInputs(settings)));
+    return next.revision;
   });
 }
 

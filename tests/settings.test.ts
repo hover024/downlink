@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { lastScheduledAt, nextBriefAt } from '../src/core/settings';
-import { webHostPermission } from '../src/core/host-permissions';
+import { defaultSettings, lastScheduledAt, nextBriefAt, normalizeSettings, updateModelDestination } from '../src/core/settings';
+import { modelDestination, webHostPermission } from '../src/core/host-permissions';
 
 describe('local brief schedule in Warsaw', () => {
   it('keeps 07:30 across spring and autumn clock changes', () => {
@@ -19,4 +19,18 @@ it('allows a port in the URL while requesting the common browser host pattern', 
   expect(webHostPermission('http://localhost:11434/v1')).toBe('http://localhost/*');
   expect(webHostPermission('https://models.example:8443/v1')).toBe('https://models.example/*');
   expect(() => webHostPermission('http://models.example/v1')).toThrow('Use HTTPS');
+});
+
+it('keeps credentials and consent bound to the same API destination', () => {
+  const provider = { ...defaultSettings().provider, apiKey: 'fixture-key' };
+  const bound = { ...defaultSettings(), provider, modelConsent: true, modelBinding: modelDestination(provider) };
+  const equivalent = { ...provider, baseUrl: 'https://API.ANTHROPIC.COM:443/' };
+  expect(updateModelDestination(bound, equivalent)).toMatchObject({ modelConsent: true, provider: { apiKey: 'fixture-key' } });
+  const changed = { ...provider, baseUrl: 'https://models.example.test/other' };
+  expect(updateModelDestination(bound, changed)).toMatchObject({ modelConsent: false, provider: { apiKey: '' } });
+  expect(normalizeSettings({ ...bound, provider: changed })).toMatchObject({ modelConsent: false, provider: { apiKey: '' } });
+  expect(normalizeSettings({ ...bound, modelBinding: undefined })).toMatchObject({ modelConsent: false, provider: { apiKey: '' } });
+  expect(updateModelDestination(bound, { ...provider, id: 'openai-compatible' })).toMatchObject({
+    modelConsent: false, provider: { apiKey: '' },
+  });
 });

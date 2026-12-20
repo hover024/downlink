@@ -22,6 +22,8 @@ The extension stores its settings, latest brief and collected items, model key, 
 
 For each source, choose **Send to the model** to share its collected data, **Send times only** to share item types, timing and temporary reference IDs, or **Keep local** to exclude that source from the model call. You can turn off model sharing for all sources from Settings. For cloud models, select sources and a provider whose policies allow processing that information for your brief.
 
+The model key and sharing approval are bound to the selected provider and API address. After changing either, enter the key for the new destination and turn on sharing there if you want AI summaries. Older settings saved before this binding also require re-entry and fresh approval.
+
 ## Change or remove access
 
 Remove a source and save to clear its previously cached brief. Disconnect an account to remove its local authorization, and use the provider's account settings if you also want to revoke the OAuth grant. Use **Disconnect and clear** for Garmin and **Clear Strava data** for imported activities. You can remove the extension to clear its browser storage. To remove the helper's separate Keychain entries, search for `io.downlink.gmail` in macOS Keychain Access and remove its entries, then remove the locally installed helper and native messaging registrations using the paths in `native/gmail/install.sh`.

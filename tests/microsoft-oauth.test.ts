@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defaultSettings, normalizeSettings } from '../src/core/settings';
+import { modelDestination } from '../src/core/host-permissions';
 import { connectMicrosoft, disconnectAccount, getAccessToken, getBriefRevision, saveBriefForRevision, savePreferences } from '../src/lib/oauth/accounts';
 import { MICROSOFT_SCOPES } from '../src/lib/oauth/microsoft-config';
 
@@ -122,6 +123,16 @@ describe('Microsoft 365 OAuth', () => {
     expect(fake.db.brief).toBeNull();
     await saveBriefForRevision(snapshot, getBriefRevision());
     expect(fake.db.brief).toEqual(snapshot);
+  });
+
+  it('rejects a stale settings draft after another tab disables model sharing', async () => {
+    const defaults = defaultSettings();
+    const first = { ...defaults, modelConsent: true, modelBinding: modelDestination(defaults.provider) };
+    const revision = await savePreferences(first);
+    const staleDraft = { ...first, revision };
+    await savePreferences({ ...staleDraft, modelConsent: false });
+    await expect(savePreferences({ ...staleDraft, language: 'pl' })).rejects.toThrow('Reload saved settings');
+    expect(normalizeSettings(fake.db.settings)).toMatchObject({ modelConsent: false, language: 'en', revision: revision + 1 });
   });
 
   it('rejects a mismatched OAuth state before exchanging any code', async () => {

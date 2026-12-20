@@ -97,10 +97,10 @@ export default defineBackground(() => {
 
   // sendResponse + `return true` works the same in Chrome and Firefox.
   browser.runtime.onMessage.addListener((message: Message, _sender, sendResponse) => {
-    let job: Promise<void | string>;
+    let job: Promise<void | string | number>;
     switch (message?.type) {
       case 'refresh': job = generate(); break;
-      case 'save-settings': job = savePreferences(message.settings).then(schedule); break;
+      case 'save-settings': job = savePreferences(message.settings).then(async (revision) => { await schedule(); return revision; }); break;
       case 'connect-microsoft':
         job = requireDataPermissions(accountData).then(() => connectMicrosoft(message.clientId, message.accountId));
         break;

@@ -1,7 +1,7 @@
 import { FitnessSettings } from './FitnessSettings';
 import { useEffect, useId, useState } from 'react';
-import { modelHostPermission } from '../../core/host-permissions';
-import { normalizeSettings, type Settings } from '../../core/settings';
+import { modelBaseUrl, modelDestination, modelHostPermission } from '../../core/host-permissions';
+import { normalizeSettings, SETTINGS_CONFLICT, updateModelDestination, type Settings } from '../../core/settings';
 import type { Account, PrivacyMode, SettingField, SourceConfig, SourceInstance } from '../../core/types';
 import { send } from '../../lib/messages';
 import { detectDataPermissions, requestDataPermissions } from '../../lib/data-consent';
@@ -154,6 +154,7 @@ function SourceCard({
 export function Options() {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [saved, setSaved] = useState<'idle' | 'saved' | 'error'>('idle');
+  const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
   const [dataPermissions, setDataPermissions] = useState(false);
 
@@ -179,10 +180,17 @@ export function Options() {
   };
 
   const provider = providers[settings.provider.id] ?? providers.anthropic!;
+  const reload = async () => {
+    setSettings(await loadSettings());
+    setMessage('');
+    setSaved('idle');
+  };
 
   const onSave = async (thenRefresh: boolean) => {
     // Ask for any extra hosts first, while we're still inside the click gesture.
+    setSaving(true);
     try {
+      if (settings.modelConsent || settings.provider.apiKey) modelBaseUrl(settings.provider);
       const active = settings.sources.filter((s) => s.enabled);
       const needsModel = settings.modelConsent && (provider.keyOptional || Boolean(settings.provider.apiKey))
         && active.some((s) => s.privacy !== 'local');
@@ -200,12 +208,15 @@ export function Options() {
       const granted = await requestDataPermissions({ origins: [...new Set(origins)] }, data, dataPermissions);
       if (!granted) setMessage('Some services need additional permissions. Save again to grant them.');
       const { accounts: _accounts, oauth: _oauth, ...preferences } = settings;
-      await send({ type: 'save-settings', settings: preferences });
+      const revision = await send({ type: 'save-settings', settings: preferences });
+      setSettings((draft) => draft && { ...draft, revision });
       if (thenRefresh) await send({ type: 'refresh' });
       setSaved('saved');
     } catch (e) {
       setSaved('error');
       setMessage(e instanceof Error ? e.message : String(e));
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -275,7 +286,9 @@ export function Options() {
       <section>
         <h2>AI summaries (optional)</h2>
         <label className="consent">
-          <input type="checkbox" checked={settings.modelConsent} onChange={(e) => update({ modelConsent: e.target.checked })} />
+          <input type="checkbox" checked={settings.modelConsent} onChange={(e) => update({
+            modelConsent: e.target.checked, modelBinding: modelDestination(settings.provider),
+          })} />
           <span>Allow the selected model to receive my profile text, time zone and source data under each source’s privacy setting.</span>
         </label>
         <div className="grid">
@@ -283,9 +296,9 @@ export function Options() {
             <span className="label">Provider</span>
             <select
               value={provider.id}
-              onChange={(e) =>
-                update({ provider: { ...settings.provider, id: e.target.value, model: providers[e.target.value]!.defaultModel } })
-              }
+              onChange={(e) => update(updateModelDestination(settings, {
+                id: e.target.value, model: providers[e.target.value]!.defaultModel, apiKey: '',
+              }))}
             >
               {Object.values(providers).map((p) => (
                 <option key={p.id} value={p.id}>
@@ -304,7 +317,9 @@ export function Options() {
               type="password"
               autoComplete="off"
               value={settings.provider.apiKey}
-              onChange={(e) => update({ provider: { ...settings.provider, apiKey: e.target.value } })}
+              onChange={(e) => update({
+                provider: { ...settings.provider, apiKey: e.target.value }, modelBinding: modelDestination(settings.provider),
+              })}
             />
           </label>
           <label className="field">
@@ -313,8 +328,11 @@ export function Options() {
               type="url"
               placeholder={provider.id === 'anthropic' ? 'https://api.anthropic.com' : 'http://localhost:11434/v1'}
               value={settings.provider.baseUrl ?? ''}
-              onChange={(e) => update({ provider: { ...settings.provider, baseUrl: e.target.value || undefined } })}
+              onChange={(e) => update(updateModelDestination(settings, {
+                ...settings.provider, baseUrl: e.target.value || undefined,
+              }))}
             />
+            <span className="help">Changing the provider or API address clears the key and turns off model sharing.</span>
           </label>
         </div>
       </section>
@@ -322,12 +340,13 @@ export function Options() {
       <FitnessSettings dataPermissions={dataPermissions} />
 
       <div className="savebar">
-        <button className="primary" onClick={() => void onSave(false)}>
+        <button className="primary" disabled={saving} onClick={() => void onSave(false)}>
           Save
         </button>
-        <button onClick={() => void onSave(true)}>Save and generate now</button>
+        <button disabled={saving} onClick={() => void onSave(true)}>Save and generate now</button>
         <span className="small muted">{saved === 'saved' ? 'Saved.' : ''}</span>
         {message && <span className={`small ${saved === 'error' ? 'error' : 'muted'}`}>{message}</span>}
+        {message === SETTINGS_CONFLICT && <button onClick={() => void reload()}>Reload saved settings</button>}
       </div>
     </main>
   );
