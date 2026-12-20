@@ -27,6 +27,7 @@ const tenantB = '00000000-0000-4000-8000-000000000003';
 const oid = '00000000-0000-4000-8000-000000000004';
 const endpointOrigin = 'https://login.microsoftonline.com';
 const accountId = `microsoft:${tenantA}:${oid}`;
+const requiredScopes = 'User.Read Calendars.Read Mail.Read Chat.Read';
 const encode = (data: object) => Buffer.from(JSON.stringify(data)).toString('base64url');
 
 let tenant: string;
@@ -130,10 +131,46 @@ describe('Microsoft 365 OAuth', () => {
     expect(tokenFetch).not.toHaveBeenCalled();
   });
 
-  it('rejects a grant with any write permission', async () => {
-    tokenFetch.mockImplementationOnce(async () => grant({ scope: 'User.Read Calendars.Read Mail.Read Chat.Read Mail.Send' }));
-    await expect(connectMicrosoft(clientId)).rejects.toThrow('unexpected permission');
+  it('accepts the email OIDC scope without warning', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      tokenFetch.mockImplementationOnce(async () => grant({ scope: `${requiredScopes} openid profile offline_access email` }));
+      await connectMicrosoft(clientId);
+      expect(warn).not.toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it.each([
+    ['Mail.ReadWrite', 'Mail.ReadWrite'],
+    ['Mail.Send', 'Mail.Send'],
+    ['Sites.FULLCONTROL.All', 'Sites.FULLCONTROL.All'],
+    ['https://graph.microsoft.com/.default', '.default'],
+  ])('rejects %s and names the unexpected permission', async (scope, name) => {
+    tokenFetch.mockImplementationOnce(async () => grant({ scope: `${requiredScopes} ${scope}` }));
+    await expect(connectMicrosoft(clientId)).rejects.toThrow(`unexpected permission "${name}". Downlink only accepts read-only permissions.`);
     expect(fake.db.tokens).toBeUndefined();
+  });
+
+  it('requires reconnecting when Chat.Read is missing', async () => {
+    tokenFetch.mockImplementationOnce(async () => grant({ scope: 'User.Read Calendars.Read Mail.Read openid' }));
+    await expect(connectMicrosoft(clientId)).rejects.toThrow('Reconnect and grant');
+    expect(fake.db.tokens).toBeUndefined();
+  });
+
+  it('accepts an unfamiliar read-only scope and warns without logging token data', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      tokenFetch.mockImplementationOnce(async () => grant({ scope: `${requiredScopes} Contacts.Read` }));
+      await connectMicrosoft(clientId);
+      expect(await getAccessToken(accountId)).toBe('fixture-access-1');
+      expect(warn.mock.calls).toEqual([
+        ['Microsoft returned an additional scope. Downlink only uses its configured read-only scopes.'],
+      ]);
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it('shares one forced refresh and never opens a sign-in window for it', async () => {
