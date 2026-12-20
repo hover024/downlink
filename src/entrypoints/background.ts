@@ -28,7 +28,7 @@ import { modelData, sourcePermissions } from '../sources/permissions';
 const ALARM = 'daily-brief';
 const RETRY_ALARM = 'brief-retry';
 const BRIEF_PAGE = '/brief.html';
-let generation: { revision: number; result: Promise<BriefGenerationFeedback> } | undefined;
+let generation: Promise<BriefGenerationFeedback> | undefined;
 
 async function openBrief() {
   const url = browser.runtime.getURL(BRIEF_PAGE);
@@ -63,14 +63,15 @@ async function schedule() {
 }
 
 function generate(): Promise<BriefGenerationFeedback> {
-  const revision = getBriefRevision();
-  if (generation) {
-    const { result, revision: runningRevision } = generation;
-    return runningRevision === revision ? result : result.then(generate, generate);
-  }
-  const result = runGeneration(revision).finally(() => { generation = undefined; });
-  generation = { revision, result };
-  return result;
+  if (generation) return generation;
+  generation = (async () => {
+    for (;;) {
+      const revision = getBriefRevision();
+      const result = await runGeneration(revision);
+      if (revision === getBriefRevision()) return result;
+    }
+  })().finally(() => { generation = undefined; });
+  return generation;
 }
 
 async function runGeneration(revision: number): Promise<BriefGenerationFeedback> {
@@ -181,7 +182,7 @@ export default defineBackground(() => {
     'github-disconnect': executeGithubCommand,
   };
   if (!STORE_BUILD) {
-    handlers['daily-background'] = ({ change }) => (generation?.result.catch(() => undefined) ?? Promise.resolve())
+    handlers['daily-background'] = ({ change }) => (generation?.catch(() => undefined) ?? Promise.resolve())
       .then(() => dailyBackground(change));
     handlers['connect-google'] = ({ accountId }) => requireDataPermissions(accountData).then(() => connectGoogle(accountId));
     handlers['garmin-connect'] = ({ apiKey, device }) => connectGarmin(apiKey, device);

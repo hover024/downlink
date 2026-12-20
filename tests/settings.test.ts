@@ -13,21 +13,32 @@ it('uses 8000 tokens for old settings and preserves valid limits', () => {
   }
 });
 
-describe('local brief schedule in Warsaw', () => {
-  it('opens the brief on schedule by default and preserves an explicit opt-out', () => {
-    expect(normalizeSettings({ briefTime: '08:30' })).toMatchObject({ briefTime: '08:30', openBriefOnSchedule: true });
-    expect(normalizeSettings({ openBriefOnSchedule: false }).openBriefOnSchedule).toBe(false);
-  });
+it('opens the brief on schedule by default and preserves an explicit opt-out', () => {
+  expect(normalizeSettings({ briefTime: '08:30' })).toMatchObject({ briefTime: '08:30', openBriefOnSchedule: true });
+  expect(normalizeSettings({ openBriefOnSchedule: false }).openBriefOnSchedule).toBe(false);
+});
 
+const newYork = process.env.TZ === 'America/New_York';
+const transition = newYork ? {
+  spring: '2026-03-07T07:30:00-05:00', springNext: '2026-03-08T11:30:00.000Z',
+  fall: '2026-10-31T07:30:00-04:00', fallNext: '2026-11-01T12:30:00.000Z',
+  gap: '2026-03-08T03:45:00-04:00', gapLast: '2026-03-08T07:30:00.000Z', gapNext: '2026-03-09T06:30:00.000Z',
+} : {
+  spring: '2026-03-28T07:30:00+01:00', springNext: '2026-03-29T05:30:00.000Z',
+  fall: '2026-10-24T07:30:00+02:00', fallNext: '2026-10-25T06:30:00.000Z',
+  gap: '2026-03-29T03:45:00+02:00', gapLast: '2026-03-29T01:30:00.000Z', gapNext: '2026-03-30T00:30:00.000Z',
+};
+
+describe('local brief schedule at daylight saving transitions', () => {
   it('keeps 07:30 across spring and autumn clock changes', () => {
-    expect(nextBriefAt('07:30', new Date('2026-03-28T07:30:00+01:00')).toISOString()).toBe('2026-03-29T05:30:00.000Z');
-    expect(nextBriefAt('07:30', new Date('2026-10-24T07:30:00+02:00')).toISOString()).toBe('2026-10-25T06:30:00.000Z');
+    expect(nextBriefAt('07:30', new Date(transition.spring)).toISOString()).toBe(transition.springNext);
+    expect(nextBriefAt('07:30', new Date(transition.fall)).toISOString()).toBe(transition.fallNext);
   });
 
   it('normalizes a nonexistent hour on that day only', () => {
-    const now = new Date('2026-03-29T03:45:00+02:00');
-    expect(lastScheduledAt('02:30', now).toISOString()).toBe('2026-03-29T01:30:00.000Z');
-    expect(nextBriefAt('02:30', now).toISOString()).toBe('2026-03-30T00:30:00.000Z');
+    const now = new Date(transition.gap);
+    expect(lastScheduledAt('02:30', now).toISOString()).toBe(transition.gapLast);
+    expect(nextBriefAt('02:30', now).toISOString()).toBe(transition.gapNext);
   });
 });
 

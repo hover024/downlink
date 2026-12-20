@@ -5,6 +5,6 @@ export default defineConfig({
     include: ['tests/**/*.test.ts'],
     environment: 'node',
     // Fixed zone so date math in tests is deterministic on any machine / CI.
-    env: { TZ: 'Europe/Warsaw' },
+    env: { TZ: process.env.TZ || 'Europe/Warsaw' },
   },
 });

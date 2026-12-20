@@ -42,10 +42,11 @@ let nonce: string;
 let sequence: number;
 const tokenFetch = vi.fn<typeof fetch>();
 
-function grant(extra: object = {}) {
+function grant(extra: object = {}, claimOverrides: object = {}) {
   const claims = {
     aud: clientId, nonce, iss: `${endpointOrigin}/${tenant}/v2.0`, tid: tenant, oid,
     exp: Date.now() / 1000 + 300, preferred_username: 'dev@example.invalid',
+    ...claimOverrides,
   };
   const idToken = `${encode({ alg: 'RS256' })}.${encode(claims)}.fixture`;
   return Response.json({
@@ -171,6 +172,18 @@ describe('Microsoft 365 OAuth', () => {
     fake.launch.mockResolvedValueOnce(`${fake.redirect}?state=wrong&code=fixture-code`);
     await expect(connectMicrosoft(clientId)).rejects.toThrow('unexpected redirect or state');
     expect(tokenFetch).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['issuer', { iss: 'https://identity.example.invalid' }],
+    ['audience', { aud: 'another-client' }],
+    ['nonce', { nonce: 'another-sign-in' }],
+    ['expiration', { exp: 1 }],
+  ])('rejects a Microsoft response with an invalid %s before persisting it', async (_claim, claims) => {
+    tokenFetch.mockImplementationOnce(async () => grant({}, claims));
+    await expect(connectMicrosoft(clientId)).rejects.toThrow('Microsoft returned an invalid account identity.');
+    expect(fake.db.tokens).toBeUndefined();
+    expect(normalizeSettings(fake.db.settings).accounts).toEqual([]);
   });
 
   it('accepts the email OIDC scope without warning', async () => {
