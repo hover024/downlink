@@ -4,7 +4,7 @@ import { GARMIN_ORIGIN, GARMIN_TOKEN_PATH } from './garmin-config';
 import type { GarminSummary, Workout } from './models';
 
 export const GARMIN_PERMISSION = `${GARMIN_ORIGIN}/*`;
-export const GARMIN_TIMEOUT_MS = 8_000;
+const GARMIN_TIMEOUT_MS = 8_000;
 
 export interface GarminToken {
   accessToken: string;
@@ -52,7 +52,7 @@ function dateOnly(value: string): string | undefined {
   return date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : undefined;
 }
 
-export function garminWorkout(activity: Activity | undefined): Workout | undefined {
+function garminWorkout(activity: Activity | undefined): Workout | undefined {
   if (!activity) return;
   const date = dateOnly(activity.startTimeLocal);
   if (!date) return;

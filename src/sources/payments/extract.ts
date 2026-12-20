@@ -81,7 +81,7 @@ export function paymentSearchTerms(keywords: readonly string[]): string[] {
   return [...new Map([...keywords, ...PAID_TERMS].map((term) => [term.toLowerCase(), term])).values()];
 }
 
-export function stripQuotedMail(body: string): string {
+function stripQuotedMail(body: string): string {
   const clean = body.replace(/\r\n?|\u2028|\u2029/g, '\n')
     .replace(/[\u00ad\u034f\u200b\u200e\u200f\u2060\ufeff]/g, '').normalize('NFC');
   const footer = clean.search(QUOTE_HEADER);

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { requestDataPermissions } from '../../lib/data-consent';
 import { GITHUB_DATA, GITHUB_ORIGINS, GITHUB_VERIFY } from '../../lib/oauth/github-config';
-import { sendGithub, type GithubConnectionStatus } from '../../lib/oauth/github-messages';
+import { send, type GithubConnectionStatus } from '../../lib/messages';
 
 const publicClientId = import.meta.env.WXT_PUBLIC_GITHUB_CLIENT_ID?.trim() ?? '';
 
@@ -23,7 +23,7 @@ export function GithubConnection({ dataPermissions, added, onAdd, onBack }: Prop
 
   useEffect(() => {
     let active = true;
-    void sendGithub({ type: 'github-status' }).then((current) => {
+    void send({ type: 'github-status' }).then((current) => {
       if (!active) return;
       setStatus(current);
       setClientId(publicClientId || current.clientId || '');
@@ -36,13 +36,13 @@ export function GithubConnection({ dataPermissions, added, onAdd, onBack }: Prop
     let active = true;
     const timer = window.setTimeout(async () => {
       try {
-        const next = await sendGithub({ type: 'github-poll', attemptId: attempt.id });
+        const next = await send({ type: 'github-poll', attemptId: attempt.id });
         if (active) {
           setStatus(next);
           if (!next.attempt && !next.connected) setError('This GitHub sign-in code expired. Start again.');
         }
       } catch (failure) {
-        const current = await sendGithub({ type: 'github-status' }).catch(() => undefined);
+        const current = await send({ type: 'github-status' }).catch(() => undefined);
         if (!active) return;
         if (current) setStatus(current);
         setError(failure instanceof Error ? failure.message : 'GitHub sign-in was interrupted.');
@@ -73,7 +73,7 @@ export function GithubConnection({ dataPermissions, added, onAdd, onBack }: Prop
 
   const connect = () => run(async () => {
     await requestAccess();
-    return sendGithub({ type: 'github-start', clientId: clientId.trim() });
+    return send({ type: 'github-start', clientId: clientId.trim() });
   });
 
   return (
@@ -86,8 +86,8 @@ export function GithubConnection({ dataPermissions, added, onAdd, onBack }: Prop
             <a href={GITHUB_VERIFY} target="_blank" rel="noreferrer">Open GitHub</a>
             <button disabled={pending} onClick={() => void navigator.clipboard.writeText(attempt.userCode)
               .then(() => setCopied(true), () => setError('Select the displayed code to copy it.'))}>{copied ? 'Copied' : 'Copy code'}</button>
-            {pollPaused && <button onClick={() => void run(() => sendGithub({ type: 'github-status' }))}>Resume checking</button>}
-            <button disabled={pending} onClick={() => void run(() => sendGithub({ type: 'github-cancel', attemptId: attempt.id }))}>Cancel sign-in</button>
+            {pollPaused && <button onClick={() => void run(() => send({ type: 'github-status' }))}>Resume checking</button>}
+            <button disabled={pending} onClick={() => void run(() => send({ type: 'github-cancel', attemptId: attempt.id }))}>Cancel sign-in</button>
           </div>
         </>
       ) : status?.connected ? (
@@ -97,11 +97,11 @@ export function GithubConnection({ dataPermissions, added, onAdd, onBack }: Prop
             {!status.accessGranted && (
               <button className="primary" disabled={pending} onClick={() => void run(async () => {
                 await requestAccess();
-                return sendGithub({ type: 'github-status' });
+                return send({ type: 'github-status' });
               })}>Restore GitHub access</button>
             )}
             {status.accessGranted && !added && <button className="primary" disabled={pending} onClick={onAdd}>Add GitHub Notifications</button>}
-            <button disabled={pending} onClick={() => void run(() => sendGithub({ type: 'github-disconnect' }))}>Disconnect GitHub</button>
+            <button disabled={pending} onClick={() => void run(() => send({ type: 'github-disconnect' }))}>Disconnect GitHub</button>
           </div>
         </>
       ) : (

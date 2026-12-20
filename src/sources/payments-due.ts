@@ -1,4 +1,5 @@
-import { PAYMENTS_DUE_SOURCE_ID } from '../core/payment-items';
+import { paidPaymentsRevision, paidPaymentsSnapshot } from '../lib/payments/storage';
+import { PAYMENTS_DUE_SOURCE_ID, paymentItemKey } from './payments/items';
 import type { BriefItem, SourceConfig } from '../core/types';
 import { GMAIL_ORIGIN } from '../lib/oauth/google-config';
 import { GRAPH_ORIGIN } from '../lib/oauth/microsoft-config';
@@ -37,6 +38,14 @@ function oneLine(value: string) {
 
 export const paymentsDueSource: SourceIntegration<PaymentConfig> = {
   id: PAYMENTS_DUE_SOURCE_ID,
+  promptFormat: { detailLimit: 1000, includeUrl: false, sectionKind: PAYMENTS_DUE_SOURCE_ID },
+  async loadLocalState() {
+    const snapshot = await paidPaymentsSnapshot();
+    return {
+      includeItem: (item) => !snapshot.keys.has(paymentItemKey(item) ?? ''),
+      isCurrent: () => snapshot.revision === paidPaymentsRevision(),
+    };
+  },
   name: 'Ждёт оплаты',
   description: 'Счета, сроки и напоминания об оплате из Gmail или Outlook.',
   requiresConnection: true,

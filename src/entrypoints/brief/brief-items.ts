@@ -1,43 +1,5 @@
 import { DomUtils, parseDocument } from 'htmlparser2';
-import { PAYMENTS_DUE_SOURCE_ID, paymentItemKey } from '../../core/payment-items';
-import type { BriefBullet, BriefItem, BriefResult } from '../../core/types';
-
-const paymentHeading = /^(?:жд[её]т оплаты|к оплате|счета к оплате|счета и платежи|ожидают оплаты|payments? due|bills? due|pending payments|unpaid (?:bills|invoices)|do zapłaty|rachunki do zapłaty|очікує оплати|до сплати|offene rechnungen|pagos pendientes|factures à payer)(?:$|\s*[:(—–-])/iu;
-
-export function paymentPresentation(
-  brief: BriefResult | null,
-  sourceInstances: ReadonlySet<string>,
-) {
-  const keys = new Map<string, BriefItem>();
-  const paymentIds = new Set<string>();
-  for (const item of brief?.items ?? []) {
-    if (item.sourceId !== PAYMENTS_DUE_SOURCE_ID) continue;
-    paymentIds.add(item.id);
-    const key = paymentItemKey(item) ?? item.id;
-    const existing = keys.get(key);
-    if (!existing || (item.start ?? '') > (existing.start ?? '')) keys.set(key, item);
-  }
-
-  const groups = brief?.groups.filter((group) =>
-    sourceInstances.has(group.instanceId) || group.itemIds.some((id) => paymentIds.has(id))) ?? [];
-  const groupIds = new Set(groups.map(({ instanceId }) => instanceId));
-  const items = [...keys.values()].sort((a, b) => {
-    const due = (item: BriefItem) => typeof item.meta?.daysUntilDue === 'number' ? item.meta.daysUntilDue : Infinity;
-    return (due(a) - due(b)) || (b.start ?? '').localeCompare(a.start ?? '');
-  });
-
-  const notes: BriefBullet[] = [];
-  const sections = brief?.document?.sections.flatMap((section) => {
-    if (groupIds.size === 0 && paymentIds.size === 0) return [section];
-    const bullets = section.bullets.filter(({ itemIds }) => !itemIds?.length || !itemIds.every((id) => paymentIds.has(id)));
-    if (paymentHeading.test(section.title.trim())) {
-      notes.push(...bullets);
-      return [];
-    }
-    return bullets.length ? [{ ...section, bullets }] : [];
-  }) ?? [];
-  return { sections, notes, groupIds, items, local: groups.length > 0 && groups.every(({ privacy }) => privacy === 'local') };
-}
+import type { BriefItem } from '../../core/types';
 
 export function cleanMailText(value: string) {
   return value

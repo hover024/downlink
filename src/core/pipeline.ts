@@ -4,12 +4,13 @@ import { HttpError } from './http-error';
 import { ModelError } from './model-error';
 import { OutputTruncatedError } from './output-truncated-error';
 import { applyPrivacy } from './privacy';
-import { BRIEF_SCHEMA, BRIEF_WITH_PHOTO_SCHEMA, buildSystemPrompt, buildUserPrompt, parseBriefDocument } from './prompt';
+import { BRIEF_SCHEMA, BRIEF_WITH_PHOTO_SCHEMA, buildSystemPrompt, buildUserPrompt, parseBriefDocument, type PromptFormat } from './prompt';
 import { MAX_BRIEF_MAX_TOKENS, type Settings } from './settings';
+import { normalizeSourceConfig } from './source-settings';
 import type { BriefItem, BriefResult, LLMProvider, Source, SourceConfig, SourceContext, SourceError } from './types';
 
 export interface PipelineDeps {
-  sources: Record<string, Source<any>>;
+  sources: Record<string, Source<any> & { promptFormat?: PromptFormat }>;
   providers: Record<string, LLMProvider>;
   fetch: typeof fetch;
   now?: Date;
@@ -74,7 +75,7 @@ export async function runPipeline(settings: Settings, deps: PipelineDeps): Promi
     instances.map((inst) => {
       const source = deps.sources[inst.sourceId];
       if (!source) return Promise.reject(new Error(`Unknown source "${inst.sourceId}"`));
-      const config = { ...source.defaultConfig, ...inst.config };
+      const config = normalizeSourceConfig(source, inst.config);
       return withTimeout(
         async (signal) => {
           await deps.allowSource?.(inst.sourceId, config);
@@ -103,7 +104,7 @@ export async function runPipeline(settings: Settings, deps: PipelineDeps): Promi
   const items: BriefItem[] = [];
   const groups: BriefResult['groups'] = [];
   const errors: SourceError[] = [];
-  const llmGroups: { sourceId: string; label: string; redacted: boolean; items: BriefItem[] }[] = [];
+  const llmGroups: { sourceId: string; label: string; redacted: boolean; items: BriefItem[]; promptFormat?: PromptFormat }[] = [];
   const promptIds = new Map<string, string>();
   let redactedCount = 0;
 
@@ -136,7 +137,8 @@ export async function runPipeline(settings: Settings, deps: PipelineDeps): Promi
       promptIds.set(id, item.id);
       return { ...item, id };
     });
-    llmGroups.push({ sourceId: inst.sourceId, label: redacted ? 'Redacted source' : inst.label, redacted, items: promptItems });
+    const promptFormat = redacted ? undefined : deps.sources[inst.sourceId]?.promptFormat;
+    llmGroups.push({ sourceId: inst.sourceId, label: redacted ? 'Redacted source' : inst.label, redacted, items: promptItems, promptFormat });
   });
 
   const transientFailure = errors.length > 0 && groups.length === 0 && errors.every(({ instanceId }) => transient.has(instanceId));
@@ -161,7 +163,8 @@ export async function runPipeline(settings: Settings, deps: PipelineDeps): Promi
   }
   try {
     const request = {
-      system: buildSystemPrompt(settings.language, settings.dailyBackground),
+      system: buildSystemPrompt(settings.language, settings.dailyBackground,
+        [...new Set(llmGroups.flatMap(({ promptFormat }) => promptFormat?.sectionKind ?? []))]),
       prompt: buildUserPrompt({ now, timeZone, language: settings.language, persona: settings.persona, groups: llmGroups }),
       schema: settings.dailyBackground ? BRIEF_WITH_PHOTO_SCHEMA : BRIEF_SCHEMA,
     };

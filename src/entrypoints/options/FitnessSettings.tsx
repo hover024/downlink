@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { garminData } from '../../core/data-permissions';
 import { MAX_GARMIN_LOOKBACK } from '../../core/garmin-lookback';
 import { GARMIN_PERMISSION } from '../../fitness/garmin-api';
-import { sendGarmin } from '../../fitness/messages';
+import { send } from '../../lib/messages';
 import { clearStravaCard, GARMIN_CARD, saveStravaCard, STRAVA_CARD } from '../../fitness/storage';
 import { createStravaDemo, readStravaFile } from '../../fitness/strava';
 import { useFitnessCard } from '../../fitness/use-card';
@@ -36,7 +36,7 @@ export function FitnessSettings({ dataPermissions, lookbackDays, onChangeLookbac
   const connect = () => run(async () => {
     const granted = await requestDataPermissions({ origins: [GARMIN_PERMISSION] }, garminData, dataPermissions);
     if (!granted) throw new Error('Allow access to Garmin Connect to read your fitness data.');
-    await sendGarmin({ type: 'garmin-connect', apiKey, device });
+    await send({ type: 'garmin-connect', apiKey, device });
     setApiKey('');
     setEditing(false);
     return 'Garmin Connect is connected.';
@@ -55,7 +55,7 @@ export function FitnessSettings({ dataPermissions, lookbackDays, onChangeLookbac
             <div className="fitness-actions">
               <button onClick={() => { setDevice(garmin.device); setEditing(true); }} disabled={busy}>Replace key</button>
               <button onClick={() => void run(async () => {
-                await sendGarmin({ type: 'garmin-disconnect' });
+                await send({ type: 'garmin-disconnect' });
                 setApiKey('');
                 return 'Garmin disconnected and local data cleared.';
               })} disabled={busy}>Disconnect and clear</button>

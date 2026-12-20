@@ -1,9 +1,10 @@
+import { STORAGE_KEYS } from '../storage-keys';
 import { browser } from 'wxt/browser';
-import { paymentItemKey } from '../../core/payment-items';
+import { paymentItemKey } from '../../sources/payments/items';
 import type { BriefItem } from '../../core/types';
-import { loadBrief } from '../storage';
+import { loadBrief, writeStorage } from '../storage';
 
-export const PAID_PAYMENTS_KEY = 'paidPayments';
+export const PAID_PAYMENTS_KEY = STORAGE_KEYS.paidPayments;
 const RETENTION_MS = 120 * 86_400_000;
 
 export interface PaidPayment {
@@ -15,14 +16,7 @@ export interface PaidPayment {
   dueDate?: string;
 }
 
-let writes: Promise<unknown> = Promise.resolve();
 let revision = 0;
-
-function write<T>(action: () => Promise<T>): Promise<T> {
-  const operation = writes.then(action);
-  writes = operation.catch(() => undefined);
-  return operation;
-}
 
 function isPaidPayment(value: unknown): value is PaidPayment {
   if (!value || typeof value !== 'object') return false;
@@ -52,7 +46,7 @@ export function paidPaymentsRevision(): number {
 }
 
 export function paidPaymentsSnapshot(): Promise<{ keys: ReadonlySet<string>; revision: number }> {
-  return write(async () => {
+  return writeStorage(async () => {
     const saved = await persistedPayments();
     const entries = activePaidPayments(saved);
     if (Array.isArray(saved) && saved.length !== entries.length) await save(entries);
@@ -73,7 +67,7 @@ function paidEntry(item: BriefItem, key: string): PaidPayment {
 }
 
 export function setPaymentPaid(key: string, paid: boolean): Promise<void> {
-  return write(async () => {
+  return writeStorage(async () => {
     if (!/^[a-f0-9]{64}$/.test(key)) throw new Error('Некорректная отметка платежа.');
     const entries = await loadPaidPayments();
     const marked = entries.some((entry) => entry.key === key);

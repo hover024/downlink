@@ -6,25 +6,24 @@ import { useEffect, useMemo, useState } from 'react';
 import type { BriefLanguage } from '../../core/brief-language';
 import type { BriefRefresh } from '../../core/brief-refresh';
 import { localDateKey } from '../../core/dates';
-import type { Account, BriefItem, BriefResult } from '../../core/types';
+import type { Account, BriefItem } from '../../core/types';
 import { isDailyForecast } from '../../core/weather-forecast';
 import { modelErrorMessage } from '../../i18n/model-error';
 import type { BackgroundResult } from '../../lib/daily-background';
 import { send } from '../../lib/messages';
-import type { GithubReviews } from '../../lib/oauth/github-reviews';
-import { paymentPresentation } from './brief-items';
+import type { GithubReviews } from '../../sources/github-reviews';
+import type { BriefPanels } from './source-panels';
 import { briefClockFormat } from './clock-format';
 import { demoBackground, sampleGarmin } from './demo';
 import { BRIEF_LAYOUTS, normalizeBriefLayout, type BriefLayout } from './layout';
-import { MailList, PaymentsCard, SummaryBullet } from './SourceLists';
+import { MailList, SummaryBullet } from './SourceLists';
 import { WeatherPanel } from './WeatherPanel';
 
 interface Props {
-  brief: BriefResult | null;
+  panels: BriefPanels;
   demo: boolean;
   language: BriefLanguage;
   garminLookback?: number;
-  paymentSources: ReadonlySet<string>;
   layout: BriefLayout;
   onChangeLayout: (layout: BriefLayout) => void;
   dailyBackground: boolean;
@@ -38,7 +37,6 @@ interface Props {
   reviewError?: string;
   checkingReviews: boolean;
   onCheckReviews?: () => void;
-  onMarkPaid?: (item: BriefItem) => void;
   onToggleDemo: () => void;
   onRefresh: () => void;
   onOpenSettings: () => void;
@@ -76,10 +74,11 @@ function RawItem({ item }: { item: BriefItem }) {
 }
 
 export function BriefView({
-  brief, demo, language, garminLookback, paymentSources, layout, onChangeLayout, dailyBackground, displayLocale,
+  panels, demo, language, garminLookback, layout, onChangeLayout, dailyBackground, displayLocale,
   configured, running, reconnectAccounts, refreshError, refresh,
-  reviews, reviewError, checkingReviews, onCheckReviews, onMarkPaid, onToggleDemo, onRefresh, onOpenSettings,
+  reviews, reviewError, checkingReviews, onCheckReviews, onToggleDemo, onRefresh, onOpenSettings,
 }: Props) {
+  const { brief } = panels;
   const now = useClock();
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const clock = useMemo(() => briefClockFormat(displayLocale, zone), [displayLocale, zone]);
@@ -116,14 +115,12 @@ export function BriefView({
   const refreshFailed = !demo && Boolean(refresh?.errors.length);
   const usingLastBrief = refreshFailed && Boolean(brief?.groups.length) && brief?.generatedAt !== refresh?.attemptedAt;
   const byId = new Map((brief?.items ?? []).map((i) => [i.id, i]));
-  const payments = paymentPresentation(brief, paymentSources);
-  const showPayments = payments.groupIds.size > 0 || payments.items.length > 0;
 
   // Keep the outcome visible for successful sources that found nothing.
   const forecasts = brief && Number.isFinite(Date.parse(brief.generatedAt)) && localDateKey(new Date(brief.generatedAt), zone) === day
     ? brief.items.filter(isDailyForecast) : [];
   const forecastIds = new Set(forecasts.map(({ id }) => id));
-  const rawGroups = (brief?.groups ?? []).filter((group) => !payments.groupIds.has(group.instanceId)
+  const rawGroups = (brief?.groups ?? []).filter((group) => !panels.hiddenGroups.has(group.instanceId)
     && (!doc || group.privacy === 'local' || group.itemIds.length === 0))
     .flatMap((group) => {
       const itemIds = group.itemIds.filter((id) => !forecastIds.has(id));
@@ -149,7 +146,7 @@ export function BriefView({
         now={now} zone={zone} language={language} lookback={garminLookback} demo={demo} />
     : null;
   const showSidebar = layout === 'dashboard' && Boolean(weatherPanel || reviewPanel || fitnessPanel)
-    && Boolean(doc || rawGroups.length || showPayments);
+    && Boolean(doc || rawGroups.length || panels.panels);
 
   return (
     <main className={photo ? 'page with-photo' : 'page'} data-layout={layout}>
@@ -233,7 +230,7 @@ export function BriefView({
             <article className="brief">
               {doc.headline && <h1 className="headline">{doc.headline}</h1>}
               <div className="sections">
-                {payments.sections.map((s, si) => (
+                {panels.sections.map((s, si) => (
                   <section key={si} className="card">
                     <h2>{s.title}</h2>
                     <ul>
@@ -245,12 +242,9 @@ export function BriefView({
             </article>
           )}
 
-          {(showPayments || rawGroups.length > 0) && (
+          {(panels.panels || rawGroups.length > 0) && (
             <div className="sections raw">
-              {showPayments && (
-                <PaymentsCard items={payments.items} notes={payments.notes} local={payments.local} byId={byId}
-                  language={language} onMarkPaid={onMarkPaid} />
-              )}
+              {panels.panels}
               {rawGroups.map((g) => {
                 const items = g.itemIds.flatMap((id) => byId.get(id) ?? []);
                 const mail = items.length > 0 && items.every(({ sourceId }) => sourceId === 'gmail' || sourceId === 'm365-mail');

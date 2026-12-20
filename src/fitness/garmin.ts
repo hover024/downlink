@@ -1,15 +1,15 @@
+import { STORAGE_KEYS } from '../lib/storage-keys';
 import { browser } from 'wxt/browser';
 import { garminData } from '../core/data-permissions';
 import { localDateKey } from '../core/dates';
 import { requireDataPermissions } from '../lib/data-consent';
 import { readOnlyFetch } from '../lib/read-only-fetch';
-import { loadSettings } from '../lib/storage';
+import { loadSettings, writeStorage } from '../lib/storage';
 import { createGarminApi, GarminHttpError, type GarminToken } from './garmin-api';
-import type { GarminMessage } from './messages';
 import type { GarminCard } from './models';
 import { GARMIN_CARD, readFitnessCard } from './storage';
 
-const GARMIN_CREDENTIALS = 'garminPersonalCredentials';
+const GARMIN_CREDENTIALS = STORAGE_KEYS.garminCredentials;
 const EXPIRY_MARGIN_MS = 60_000;
 
 interface GarminConnection {
@@ -20,29 +20,7 @@ interface GarminConnection {
 }
 
 const api = createGarminApi(readOnlyFetch((input, init) => fetch(input, init)));
-let writes: Promise<unknown> = Promise.resolve();
 let activeRefresh: { revision: string; days: number; done: Promise<void> } | undefined;
-
-export function handleGarminMessage(message: GarminMessage, _sender: unknown, sendResponse: (value: unknown) => void): boolean {
-  let task: Promise<void>;
-  switch (message?.type) {
-    case 'garmin-connect': task = connectGarmin(message.apiKey, message.device); break;
-    case 'garmin-disconnect': task = disconnectGarmin(); break;
-    case 'garmin-refresh': task = refreshGarmin(); break;
-    default: return false;
-  }
-  task.then(
-    () => sendResponse(true),
-    (error: unknown) => sendResponse({ error: error instanceof Error ? error.message : 'Garmin request failed.' }),
-  );
-  return true;
-}
-
-function write<T>(operation: () => Promise<T>): Promise<T> {
-  const next = writes.then(operation);
-  writes = next.catch(() => undefined);
-  return next;
-}
 
 async function loadConnection(): Promise<GarminConnection | undefined> {
   const values = await browser.storage.local.get(GARMIN_CREDENTIALS);
@@ -50,7 +28,7 @@ async function loadConnection(): Promise<GarminConnection | undefined> {
 }
 
 async function updateIfCurrent(connection: GarminConnection, card: GarminCard): Promise<void> {
-  await write(async () => {
+  await writeStorage(async () => {
     if ((await loadConnection())?.revision !== connection.revision) return;
     await browser.storage.local.set({ [GARMIN_CREDENTIALS]: connection, [GARMIN_CARD]: card });
   });
@@ -64,7 +42,7 @@ export async function connectGarmin(apiKey: string, device: string): Promise<voi
 
   await requireDataPermissions(garminData);
   const revision = crypto.randomUUID();
-  await write(async () => {
+  await writeStorage(async () => {
     const token = await api.exchange(apiKey);
     await browser.storage.local.set({
       [GARMIN_CREDENTIALS]: { revision, apiKey, device, token } satisfies GarminConnection,
@@ -75,7 +53,7 @@ export async function connectGarmin(apiKey: string, device: string): Promise<voi
 }
 
 export async function disconnectGarmin(): Promise<void> {
-  await write(() => browser.storage.local.remove([GARMIN_CREDENTIALS, GARMIN_CARD]));
+  await writeStorage(() => browser.storage.local.remove([GARMIN_CREDENTIALS, GARMIN_CARD]));
 }
 
 export async function refreshGarmin(ifStale = false): Promise<void> {

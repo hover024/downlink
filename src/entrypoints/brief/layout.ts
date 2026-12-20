@@ -1,6 +1,7 @@
+import { STORAGE_KEYS } from '../../lib/storage-keys';
 import { browser } from 'wxt/browser';
 
-export const BRIEF_LAYOUT_KEY = 'briefLayout';
+export const BRIEF_LAYOUT_KEY = STORAGE_KEYS.briefLayout;
 export const BRIEF_LAYOUTS = { cards: 'Cards', journal: 'Journal', dashboard: 'Dashboard' } as const;
 export type BriefLayout = keyof typeof BRIEF_LAYOUTS;
 

@@ -3,8 +3,6 @@ import { DEFAULT_GARMIN_LOOKBACK, normalizeGarminLookback } from './garmin-lookb
 import { MAIL_LOOKBACK_HOURS } from './mail-window';
 import type { Account, ProviderConfig, SourceInstance } from './types';
 
-export type ProviderSettings = ProviderConfig;
-
 export const SETTINGS_VERSION = 2;
 
 export interface Settings {
@@ -19,7 +17,7 @@ export interface Settings {
   language: string;
   /** Free text the model gets as extra guidance: role, priorities, tone. */
   persona: string;
-  provider: ProviderSettings;
+  provider: ProviderConfig;
   briefMaxTokens: number;
   modelConsent: boolean;
   /** Destination confirmed when the model key or sharing selection was entered. */
@@ -97,7 +95,7 @@ function migrateSettings(raw: StoredSettings, fromVersion: number): StoredSettin
   return raw;
 }
 
-function restoreBoundDestination(provider: ProviderSettings, binding?: string): ProviderSettings {
+function restoreBoundDestination(provider: ProviderConfig, binding?: string): ProviderConfig {
   if (provider.baseUrl?.trim() || !binding || binding === modelDestination(provider)) return provider;
   try {
     const [id, baseUrl] = JSON.parse(binding) as [unknown, unknown];
@@ -123,14 +121,14 @@ function normalizeMailSettings(source: SourceInstance): SourceInstance {
   return source;
 }
 
-export function updateModelDestination(settings: Settings, provider: ProviderSettings): Settings {
+export function updateModelDestination(settings: Settings, provider: ProviderConfig): Settings {
   if (modelDestination(settings.provider) === modelDestination(provider)) return { ...settings, provider };
   return { ...settings, provider: { ...provider, apiKey: '' }, modelConsent: false, modelBinding: undefined };
 }
 
 const TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
 
-export function parseBriefTime(value: string): { hours: number; minutes: number } {
+function parseBriefTime(value: string): { hours: number; minutes: number } {
   const m = TIME_RE.exec(value);
   if (!m) return { hours: 7, minutes: 30 };
   return { hours: Number(m[1]), minutes: Number(m[2]) };

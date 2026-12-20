@@ -1,12 +1,13 @@
+import { STORAGE_KEYS } from './storage-keys';
 import { browser } from 'wxt/browser';
 import { backgroundTheme, type BackgroundTheme } from '../core/background-theme';
 import { localDateKey } from '../core/dates';
 import { requireSiteAccess } from './data-consent';
 import { readOnlyFetch } from './read-only-fetch';
-import { loadBrief, loadSettings } from './storage';
+import { loadBrief, loadSettings, writeStorage } from './storage';
 import { BACKGROUND_ORIGINS, findBackgroundPhoto, type BackgroundPhoto } from './wikimedia-background';
 
-const KEY = 'dailyBackground';
+const KEY = STORAGE_KEYS.dailyBackground;
 const RETRY_DELAY = 15 * 60_000;
 
 interface BackgroundCache {
@@ -55,19 +56,19 @@ async function selectBackground(change: boolean): Promise<BackgroundResult> {
     const recentPlaces = cached?.recentPlaces ?? (previous ? [previous.place] : []);
     const photo = await findBackgroundPhoto(readOnlyFetch(fetch), theme, { files: recent, places: recentPlaces });
     if (!(await loadSettings()).dailyBackground) return {};
-    await browser.storage.local.set({
+    await writeStorage(() => browser.storage.local.set({
       [KEY]: {
         day, photo, ...(theme ? { theme } : {}),
         recent: [photo.fileUrl, ...recent].slice(0, 14),
         recentPlaces: [photo.place, ...recentPlaces.filter((place) => place !== photo.place)].slice(0, 6),
       } satisfies BackgroundCache,
-    });
+    }));
     return { photo };
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Downlink could not load a photo.';
-    await browser.storage.local.set({
+    await writeStorage(() => browser.storage.local.set({
       [KEY]: { recent: [], ...cached, error: message, retryAt: Date.now() + RETRY_DELAY } satisfies BackgroundCache,
-    });
+    }));
     return { photo: previous, error: message };
   }
 }

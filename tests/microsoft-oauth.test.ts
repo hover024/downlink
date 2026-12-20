@@ -2,9 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defaultSettings, normalizeSettings } from '../src/core/settings';
 import { modelDestination } from '../src/core/host-permissions';
 import {
-  connectMicrosoft, disconnectAccount, dropExpiredGithubBriefData, getAccessToken, getBriefRevision, getGithubRevision,
-  saveBriefForRevision, savePreferences,
+  connectMicrosoft, disconnectAccount, getAccessToken,
 } from '../src/lib/oauth/accounts';
+import { dropExpiredGithubBriefData, getBriefRevision, getGithubRevision, saveBriefForRevision, savePreferences } from '../src/lib/storage';
 import type { BriefResult } from '../src/core/types';
 import { MICROSOFT_SCOPES } from '../src/lib/oauth/microsoft-config';
 
@@ -19,7 +19,9 @@ vi.mock('wxt/browser', () => ({
     identity: { getRedirectURL: () => fake.redirect, launchWebAuthFlow: fake.launch },
     storage: {
       local: {
-        get: async (keys: string[]) => Object.fromEntries(keys.map((key) => [key, structuredClone(fake.db[key])])),
+        get: async (keys: string | string[]) => Object.fromEntries(
+          (typeof keys === 'string' ? [keys] : keys).map((key) => [key, structuredClone(fake.db[key])]),
+        ),
         set: async (data: Record<string, unknown>) => Object.assign(fake.db, structuredClone(data)),
       },
     },
@@ -122,12 +124,12 @@ describe('Microsoft 365 OAuth', () => {
     const snapshot = { generatedAt: '2026-12-15T07:30:00Z', document: null, items: [], groups: [], errors: [] };
     const before = getBriefRevision();
     await saveBriefForRevision(snapshot, before);
-    expect(fake.db.brief).toEqual(snapshot);
+    expect(fake.db.brief).toEqual({ ...snapshot, cacheVersion: 1 });
     await savePreferences({ ...defaultSettings(), persona: 'New preferences' });
     await saveBriefForRevision(snapshot, before);
     expect(fake.db.brief).toBeNull();
     await saveBriefForRevision(snapshot, getBriefRevision());
-    expect(fake.db.brief).toEqual(snapshot);
+    expect(fake.db.brief).toEqual({ ...snapshot, cacheVersion: 1 });
   });
 
   it('rejects a stale settings draft after another tab disables model sharing', async () => {

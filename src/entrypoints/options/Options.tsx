@@ -1,8 +1,8 @@
+import { STORAGE_KEYS } from '../../lib/storage-keys';
 import { FitnessSettings } from './FitnessSettings';
 import { useEffect, useId, useState } from 'react';
 import type { BriefGenerationFeedback } from '../../lib/brief-feedback';
 import { modelBaseUrl, modelDestination, modelHostPermission } from '../../core/host-permissions';
-import { PAYMENTS_DUE_SOURCE_ID } from '../../core/payment-items';
 import { isBriefMaxTokens, MAX_BRIEF_MAX_TOKENS, MIN_BRIEF_MAX_TOKENS, normalizeSettings, SETTINGS_CONFLICT, updateModelDestination, type Settings } from '../../core/settings';
 import type { Account, PrivacyMode, SettingField, SourceConfig, SourceInstance } from '../../core/types';
 import { send } from '../../lib/messages';
@@ -14,7 +14,7 @@ import { sources } from '../../sources';
 import { modelData, sourcePermissions } from '../../sources/permissions';
 import { Integrations } from './Integrations';
 import { acceptsAccountProvider, addAccountSources, createSource } from './integration-sources';
-import { PaidPaymentsSettings } from './PaidPaymentsSettings';
+import { sourceSettingsPanels } from './source-panels';
 
 const LANGUAGES = [
   { value: 'en', label: 'English' },
@@ -117,6 +117,7 @@ function SourceCard({
 }) {
   const source = sources[inst.sourceId];
   if (!source) return null;
+  const Panel = sourceSettingsPanels[inst.sourceId];
   const config: SourceConfig = { ...source.defaultConfig, ...inst.config };
   return (
     <div className={`source ${inst.enabled ? '' : 'disabled'}`}>
@@ -151,12 +152,7 @@ function SourceCard({
           </select>
         </label>
       </div>
-      {inst.sourceId === PAYMENTS_DUE_SOURCE_ID && (
-        <>
-          <p className="small muted">Для сводки модели нужен режим Send to the model. Используйте для личной почты: модель получит тему, отправителя, данные платежа и короткие фрагменты письма. Для локального списка выберите Keep local.</p>
-          <PaidPaymentsSettings />
-        </>
-      )}
+      {Panel && <Panel />}
     </div>
   );
 }
@@ -172,7 +168,7 @@ export function Options() {
   useEffect(() => {
     void detectDataPermissions().then(setDataPermissions);
     void loadSettings().then(setSettings);
-    return onKeyChange<Settings>('settings', (value) => {
+    return onKeyChange<Settings>(STORAGE_KEYS.settings, (value) => {
       const next = normalizeSettings(value);
       setSettings((draft) => draft ? { ...draft, accounts: next.accounts, oauth: next.oauth } : next);
     });

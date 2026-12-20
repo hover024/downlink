@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { paymentItemKey, PAYMENTS_DUE_SOURCE_ID, withoutPaidItems } from '../src/core/payment-items';
+import { paymentItemKey, PAYMENTS_DUE_SOURCE_ID, withoutPaidItems } from '../src/sources/payments/items';
 import { modelDestination } from '../src/core/host-permissions';
 import { runPipeline } from '../src/core/pipeline';
 import { defaultSettings } from '../src/core/settings';

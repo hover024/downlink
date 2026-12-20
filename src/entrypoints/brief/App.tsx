@@ -1,17 +1,16 @@
+import { STORAGE_KEYS } from '../../lib/storage-keys';
 import { useEffect, useState } from 'react';
 import { browser } from 'wxt/browser';
 import type { BriefRefresh } from '../../core/brief-refresh';
 import { briefLanguage } from '../../core/brief-language';
-import { PAYMENTS_DUE_SOURCE_ID, paymentItemKey, withoutPaidItems } from '../../core/payment-items';
 import { normalizeSettings, type Settings } from '../../core/settings';
-import type { BriefItem, BriefResult } from '../../core/types';
+import type { BriefResult } from '../../core/types';
 import { send } from '../../lib/messages';
 import { GITHUB_CONNECTION_KEY, GITHUB_SOURCE_ID } from '../../lib/oauth/github-config';
-import { sendGithub } from '../../lib/oauth/github-messages';
-import type { GithubReviews } from '../../lib/oauth/github-reviews';
-import { usePaidPayments } from '../../lib/payments/use-paid-payments';
+import type { GithubReviews } from '../../sources/github-reviews';
 import { loadBrief, loadBriefRefresh, loadGithubReviews, loadReconnectAccounts, loadSettings, loadStatus, onKeyChange, type RunStatus } from '../../lib/storage';
 import { BriefView } from './BriefView';
+import { useSourceBriefPanels } from './source-panels';
 import { sampleBrief } from './demo';
 import { BRIEF_LAYOUT_KEY, loadBriefLayout, normalizeBriefLayout, saveBriefLayout, type BriefLayout } from './layout';
 
@@ -28,8 +27,6 @@ export function App() {
   const [reviews, setReviews] = useState<GithubReviews | null>(null);
   const [checkingReviews, setCheckingReviews] = useState(false);
   const [reviewError, setReviewError] = useState<string>();
-  const { entries: paid, setPaid } = usePaidPayments();
-  const [markingPaid, setMarkingPaid] = useState<string[]>([]);
   const [layout, setLayout] = useState<BriefLayout>('cards');
   const githubEnabled = settings?.sources.some((source) => source.sourceId === GITHUB_SOURCE_ID && source.enabled) ?? false;
 
@@ -45,12 +42,12 @@ export function App() {
         setLoaded(true);
       });
     const offs = [
-      onKeyChange<BriefResult>('brief', setBrief),
+      onKeyChange<BriefResult>(STORAGE_KEYS.brief, setBrief),
       onKeyChange<BriefLayout>(BRIEF_LAYOUT_KEY, (value) => setLayout(normalizeBriefLayout(value))),
-      onKeyChange<BriefRefresh | null>('briefRefresh', setRefresh),
-      onKeyChange<GithubReviews | null>('githubReviews', setReviews),
-      onKeyChange<RunStatus>('status', (v) => setStatus(v ?? { running: false })),
-      onKeyChange<Settings>('settings', (v) => setSettings(normalizeSettings(v))),
+      onKeyChange<BriefRefresh | null>(STORAGE_KEYS.briefRefresh, setRefresh),
+      onKeyChange<GithubReviews | null>(STORAGE_KEYS.githubReviews, setReviews),
+      onKeyChange<RunStatus>(STORAGE_KEYS.status, (v) => setStatus(v ?? { running: false })),
+      onKeyChange<Settings>(STORAGE_KEYS.settings, (v) => setSettings(normalizeSettings(v))),
       onKeyChange<string[]>('oauthReconnect', (ids) => setReconnect(ids ?? [])),
     ];
     return () => offs.forEach((off) => off());
@@ -65,7 +62,7 @@ export function App() {
     }
     let active = true;
     const sync = () => {
-      void sendGithub({ type: 'github-status' }).then(
+      void send({ type: 'github-status' }).then(
         ({ connected }) => { if (active) setGithubConnected(connected); },
         () => { if (active) setGithubConnected(false); },
       );
@@ -76,29 +73,17 @@ export function App() {
     return () => { active = false; off(); };
   }, [githubEnabled]);
 
+  const configured = !!settings && settings.sources.some((source) => source.enabled);
+  const language = briefLanguage(settings?.language);
+  const panels = useSourceBriefPanels(demo ?? (configured ? brief : null), settings?.sources ?? [], language, !!demo, setRefreshError);
   if (!loaded) return null;
-
-  const configured = !!settings && settings.sources.some((s) => s.enabled);
-  const visibleBrief = withoutPaidItems(brief, new Set([...paid.map(({ key }) => key), ...markingPaid]));
-  const markPaid = (item: BriefItem) => {
-    const key = paymentItemKey(item);
-    if (!key || markingPaid.includes(key)) return;
-    setRefreshError(undefined);
-    setMarkingPaid((keys) => [...keys, key]);
-    void setPaid(key, true).catch((error: unknown) => {
-      setRefreshError(error instanceof Error ? error.message : 'Не удалось сохранить отметку оплаты.');
-    }).finally(() => setMarkingPaid((keys) => keys.filter((entry) => entry !== key)));
-  };
 
   return (
     <BriefView
-      brief={demo ?? (configured ? visibleBrief : null)}
-      onMarkPaid={demo ? undefined : markPaid}
+      panels={panels}
       demo={!!demo}
-      language={briefLanguage(settings?.language)}
+      language={language}
       garminLookback={settings?.garminLookbackDays}
-      paymentSources={new Set(settings?.sources.filter((source) => source.sourceId === PAYMENTS_DUE_SOURCE_ID)
-        .map(({ instanceId }) => instanceId))}
       layout={layout}
       onChangeLayout={(next) => {
         setLayout(next);

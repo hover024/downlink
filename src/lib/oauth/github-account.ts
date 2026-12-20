@@ -1,11 +1,12 @@
 import { browser } from 'wxt/browser';
 import { requireDataPermissions, requireSiteAccess } from '../data-consent';
-import { clearAccountBrief, dropExpiredGithubBriefData } from './accounts';
+import { clearAccountBrief, dropExpiredGithubBriefData, writeStorage } from '../storage';
+import { STORAGE_KEYS } from '../storage-keys';
 import { GITHUB_CONNECTION_KEY as CONNECTION, GITHUB_DATA, GITHUB_ORIGINS } from './github-config';
 import { beginDeviceCode, GithubDeviceError, pollDeviceCode, renewGithubToken, type DeviceCode, type GithubToken } from './github-device';
-import type { GithubConnectionStatus, GithubMessage } from './github-messages';
+import type { GithubConnectionStatus, GithubMessage } from '../messages';
 
-const ATTEMPT = 'githubDeviceAttempt';
+const ATTEMPT = STORAGE_KEYS.githubDeviceAttempt;
 const RECONNECT = 'Reconnect GitHub in Downlink Settings.';
 
 interface Connection { clientId: string; token?: GithubToken }
@@ -78,7 +79,7 @@ async function poll(attemptId: string) {
       attempt.nextPollAt = Date.now() + result.intervalMs;
       await browser.storage.session.set({ [ATTEMPT]: attempt });
     } else {
-      await browser.storage.local.set({ [CONNECTION]: { clientId: attempt.clientId, token: result.token } satisfies Connection });
+      await writeStorage(() => browser.storage.local.set({ [CONNECTION]: { clientId: attempt.clientId, token: result.token } satisfies Connection }));
       await browser.storage.session.remove(ATTEMPT);
       await clearAccountBrief();
     }
@@ -101,11 +102,11 @@ export function getGithubAccessToken(rejectedToken?: string): Promise<string> {
     try {
       if (!token.refreshToken) throw new GithubDeviceError(RECONNECT, true);
       const updated = await renewGithubToken(stored.clientId, token.refreshToken, fetch);
-      await browser.storage.local.set({ [CONNECTION]: { clientId: stored.clientId, token: updated } satisfies Connection });
+      await writeStorage(() => browser.storage.local.set({ [CONNECTION]: { clientId: stored.clientId, token: updated } satisfies Connection }));
       return updated.accessToken;
     } catch (error) {
       if (error instanceof GithubDeviceError && error.reconnect) {
-        await browser.storage.local.set({ [CONNECTION]: { clientId: stored.clientId } satisfies Connection });
+        await writeStorage(() => browser.storage.local.set({ [CONNECTION]: { clientId: stored.clientId } satisfies Connection }));
         await dropExpiredGithubBriefData();
       }
       throw error;
@@ -113,7 +114,7 @@ export function getGithubAccessToken(rejectedToken?: string): Promise<string> {
   });
 }
 
-export function handleGithubMessage(message: GithubMessage, _sender: unknown, reply: (value: unknown) => void): boolean {
+export function executeGithubCommand(message: GithubMessage): Promise<GithubConnectionStatus> {
   let action: () => Promise<GithubConnectionStatus>;
   switch (message?.type) {
     case 'github-status': action = status; break;
@@ -128,15 +129,14 @@ export function handleGithubMessage(message: GithubMessage, _sender: unknown, re
     case 'github-disconnect':
       action = async () => {
         await browser.storage.session.remove(ATTEMPT);
-        await browser.storage.local.remove(CONNECTION);
+        await writeStorage(() => browser.storage.local.remove(CONNECTION));
         await clearAccountBrief();
         return status();
       };
       break;
-    default: return false;
   }
-  run(action).then(reply, (error: unknown) => {
-    reply({ error: error instanceof GithubDeviceError ? error.message : 'GitHub could not complete the request. Try again.' });
+  return run(action).catch((error: unknown) => {
+    if (error instanceof GithubDeviceError) throw error;
+    throw new Error('GitHub could not complete the request. Try again.');
   });
-  return true;
 }

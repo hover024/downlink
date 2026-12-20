@@ -4,24 +4,22 @@ import { nextRefresh, shouldCatchUp } from '../core/brief-refresh';
 import { describeGeneration, type BriefGenerationFeedback } from '../lib/brief-feedback';
 import { accountData } from '../core/data-permissions';
 import { modelHostPermission } from '../core/host-permissions';
-import { paymentItemKey, PAYMENTS_DUE_SOURCE_ID } from '../core/payment-items';
 import { runPipeline } from '../core/pipeline';
 import { nextBriefAt } from '../core/settings';
-import { handleGarminMessage, refreshGarmin } from '../fitness/garmin';
+import { connectGarmin, disconnectGarmin, refreshGarmin } from '../fitness/garmin';
 import { GARMIN_CARD, readFitnessCard, STRAVA_CARD } from '../fitness/storage';
-import type { Message } from '../lib/messages';
+import { messageListener, type MessageHandlers } from '../lib/messages';
 import { requireDataPermissions, requireSiteAccess } from '../lib/data-consent';
-import { dailyBackground, type BackgroundResult } from '../lib/daily-background';
+import { dailyBackground } from '../lib/daily-background';
 import {
-  connectGoogle, connectMicrosoft, disconnectAccount, getAccessToken, getBriefRevision, getGithubRevision,
-  saveBriefForRevision, savePreferences,
+  connectGoogle, connectMicrosoft, disconnectAccount, getAccessToken,
 } from '../lib/oauth/accounts';
-import { getGithubAccessToken, handleGithubMessage } from '../lib/oauth/github-account';
+import { executeGithubCommand, getGithubAccessToken } from '../lib/oauth/github-account';
 import { GITHUB_ACCOUNT_ID, GITHUB_SOURCE_ID } from '../lib/oauth/github-config';
-import { checkGithubReviews } from '../lib/oauth/github-reviews';
-import { paidPaymentsRevision, paidPaymentsSnapshot, setPaymentPaid } from '../lib/payments/storage';
+import { checkGithubReviews } from '../sources/github-reviews';
+import { setPaymentPaid } from '../lib/payments/storage';
 import { readOnlyFetch } from '../lib/read-only-fetch';
-import { loadBrief, loadBriefRefresh, loadSettings, saveStatus } from '../lib/storage';
+import { getBriefRevision, getGithubRevision, loadBrief, loadBriefRefresh, loadSettings, saveBriefForRevision, savePreferences, saveStatus } from '../lib/storage';
 import { providers } from '../providers';
 import { sources } from '../sources';
 import { modelData, sourcePermissions } from '../sources/permissions';
@@ -79,13 +77,14 @@ async function runGeneration(revision: number): Promise<BriefGenerationFeedback>
   }
   await saveStatus({ running: true, startedAt: new Date().toISOString() });
   try {
-    const paid = settings.sources.some((source) => source.enabled && source.sourceId === PAYMENTS_DUE_SOURCE_ID)
-      ? await paidPaymentsSnapshot() : undefined;
+    const sourceIds = new Set(settings.sources.filter(({ enabled }) => enabled).map(({ sourceId }) => sourceId));
+    const localStates = new Map(await Promise.all([...sourceIds].map(async (id) =>
+      [id, await sources[id]?.loadLocalState?.()] as const)));
     const { transientFailure, modelRequest, ...brief } = await runPipeline(settings, {
       sources,
       providers,
       fetch: readOnlyFetch((input, init) => fetch(input, init)),
-      includeItem: (item) => !paid?.keys.has(paymentItemKey(item) ?? ''),
+      includeItem: (item) => localStates.get(item.sourceId)?.includeItem(item) ?? true,
       allowSource: async (sourceId, config) => {
         const { data, origins } = sourcePermissions(sources[sourceId]!, config, settings.accounts);
         await requireDataPermissions(data);
@@ -98,8 +97,8 @@ async function runGeneration(revision: number): Promise<BriefGenerationFeedback>
         await requireDataPermissions(modelData(settings, sources));
         await requireSiteAccess([modelHostPermission(settings.provider)]);
         if (revision !== getBriefRevision()) throw new Error('Settings changed before the model request.');
-        if (paid && sourceIds.includes(PAYMENTS_DUE_SOURCE_ID) && paid.revision !== paidPaymentsRevision()) {
-          throw new Error('Отметки оплаты изменились. Обновите сводку перед отправкой в модель.');
+        if (sourceIds.some((id) => localStates.get(id)?.isCurrent() === false)) {
+          throw new Error('Local source state changed before the model request.');
         }
         if (sourceIds.includes(GITHUB_SOURCE_ID) && githubRevision !== getGithubRevision()) {
           throw new Error('GitHub changed before the model request.');
@@ -158,36 +157,30 @@ export default defineBackground(() => {
     if (alarm.name === ALARM) await Promise.all([schedule(), catchUp(), refreshGarmin(), openScheduledBrief()]);
     else if (alarm.name === RETRY_ALARM) await catchUp();
   });
-  browser.runtime.onMessage.addListener(handleGarminMessage);
-  browser.runtime.onMessage.addListener(handleGithubMessage);
-
-  // sendResponse + `return true` works the same in Chrome and Firefox.
-  browser.runtime.onMessage.addListener((message: Message, _sender, sendResponse) => {
-    let job: Promise<void | string | number | BriefGenerationFeedback | { background: BackgroundResult }>;
-    switch (message?.type) {
-      case 'refresh': job = generate(); break;
-      case 'daily-background':
-        job = (generation?.result.catch(() => undefined) ?? Promise.resolve())
-          .then(() => dailyBackground(message.change)).then((background) => ({ background }));
-        break;
-      case 'check-reviews': job = checkGithubReviews(); break;
-      case 'set-payment-paid': job = setPaymentPaid(message.key, message.paid); break;
-      case 'save-settings': job = savePreferences(message.settings).then(async (revision) => { await schedule(); return revision; }); break;
-      case 'connect-microsoft':
-        job = requireDataPermissions(accountData).then(() => connectMicrosoft(message.clientId, message.accountId));
-        break;
-      case 'connect-google':
-        job = requireDataPermissions(accountData).then(() => connectGoogle(message.accountId));
-        break;
-      case 'disconnect-account': job = disconnectAccount(message.accountId); break;
-      default: return false;
-    }
-    job.then(
-      (result) => sendResponse(result ?? true),
-      (e: unknown) => sendResponse({ error: e instanceof Error ? e.message : String(e) }),
-    );
-    return true;
-  });
+  const handlers: MessageHandlers = {
+    refresh: generate,
+    'daily-background': ({ change }) => (generation?.result.catch(() => undefined) ?? Promise.resolve())
+      .then(() => dailyBackground(change)),
+    'check-reviews': checkGithubReviews,
+    'set-payment-paid': ({ key, paid }) => setPaymentPaid(key, paid),
+    'save-settings': async ({ settings }) => {
+      const revision = await savePreferences(settings);
+      await schedule();
+      return revision;
+    },
+    'connect-microsoft': ({ clientId, accountId }) => requireDataPermissions(accountData).then(() => connectMicrosoft(clientId, accountId)),
+    'connect-google': ({ accountId }) => requireDataPermissions(accountData).then(() => connectGoogle(accountId)),
+    'disconnect-account': ({ accountId }) => disconnectAccount(accountId),
+    'garmin-connect': ({ apiKey, device }) => connectGarmin(apiKey, device),
+    'garmin-disconnect': disconnectGarmin,
+    'garmin-refresh': () => refreshGarmin(),
+    'github-status': executeGithubCommand,
+    'github-start': executeGithubCommand,
+    'github-poll': executeGithubCommand,
+    'github-cancel': executeGithubCommand,
+    'github-disconnect': executeGithubCommand,
+  };
+  browser.runtime.onMessage.addListener(messageListener(handlers));
 
   // The worker can be unloaded while a run is in progress.
   void Promise.all([

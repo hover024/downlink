@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { BriefLanguage } from '../../core/brief-language';
 import { garminCopy } from '../../fitness/garmin-copy';
 import { garminHistoryWindow } from '../../fitness/garmin-history';
-import { sendGarmin } from '../../fitness/messages';
+import { send } from '../../lib/messages';
 import type { GarminCard, StravaCard, Workout } from '../../fitness/models';
 import { fitnessDuration, trainingSuggestion } from '../../fitness/training-suggestion';
 
@@ -26,7 +26,7 @@ export function FitnessPanel({ garmin, strava, now, zone, language, lookback, de
     setBusy(true);
     setError(false);
     try {
-      await sendGarmin({ type: 'garmin-refresh' });
+      await send({ type: 'garmin-refresh' });
     } catch {
       setError(true);
     } finally {

@@ -1,5 +1,5 @@
 import { BACKGROUND_THEMES } from './background-theme';
-import { PAYMENTS_DUE_SOURCE_ID } from './payment-items';
+import { sectionKind } from './section-kind';
 import type { BriefBullet, BriefDocument, BriefItem } from './types';
 import { HOURLY_FORECAST_KEY } from './weather-forecast';
 
@@ -30,6 +30,7 @@ export const BRIEF_SCHEMA = {
         required: ['title', 'bullets'],
         properties: {
           title: { type: 'string' },
+          kind: { type: 'string', description: 'Optional registered source kind for a dedicated integration section.' },
           bullets: {
             type: 'array',
             maxItems: MAX_BULLETS,
@@ -77,10 +78,16 @@ export interface PromptInput {
   timeZone: string;
   language: string;
   persona: string;
-  groups: { label: string; redacted: boolean; items: BriefItem[] }[];
+  groups: { label: string; redacted: boolean; items: BriefItem[]; promptFormat?: PromptFormat }[];
 }
 
-export function buildSystemPrompt(language: string, pickPhoto = false): string {
+export interface PromptFormat {
+  detailLimit?: number;
+  includeUrl?: boolean;
+  sectionKind?: string;
+}
+
+export function buildSystemPrompt(language: string, pickPhoto = false, kinds: readonly string[] = []): string {
   return [
     'You write a short morning brief for one person, shown in their browser.',
     `Write in the language with BCP 47 tag "${language}".`,
@@ -98,20 +105,22 @@ export function buildSystemPrompt(language: string, pickPhoto = false): string {
     '- Items titled like "[event 2]" are redacted on purpose: refer to them by time only, never guess their content.',
     '- If nothing notable happened in a group, say so in one short bullet or leave the group out.',
     `- Reference up to ${MAX_BULLET_ITEM_IDS} input item ids per bullet in itemIds.`,
+    ...(kinds.length ? [
+      `- Use kind for a section dedicated to one of these sources: ${kinds.join(', ')}. Source data groups identify the applicable section kind. Omit kind for other sections.`,
+    ] : []),
     ...(pickPhoto ? [
       `- For photoTheme, choose one of ${BACKGROUND_THEMES.join(', ')} based on the day's weather or a salient topic in the source data. For example, choose mist for fog or rain, snow for snowy conditions, and city for a day centered on appointments or urban events. Omit photoTheme if no theme fits. Only choose from the listed themes.`,
     ] : []),
   ].join('\n');
 }
 
-function formatItem(item: BriefItem): string {
+function formatItem(item: BriefItem, format?: PromptFormat): string {
   const parts = [`id=${JSON.stringify(item.id)}`, `kind=${item.kind}`, `title=${JSON.stringify(item.title)}`];
   if (item.start) parts.push(`start=${item.start}`);
   if (item.end) parts.push(`end=${item.end}`);
   if (item.allDay) parts.push('allDay=true');
-  const isPayment = item.sourceId === PAYMENTS_DUE_SOURCE_ID;
-  if (item.detail) parts.push(`detail=${JSON.stringify(item.detail.slice(0, isPayment ? 1000 : 600))}`);
-  if (item.url && !isPayment) parts.push(`url=${JSON.stringify(item.url)}`);
+  if (item.detail) parts.push(`detail=${JSON.stringify(item.detail.slice(0, format?.detailLimit ?? 600))}`);
+  if (item.url && format?.includeUrl !== false) parts.push(`url=${JSON.stringify(item.url)}`);
   if (item.meta) {
     for (const [k, v] of Object.entries(item.meta)) {
       if (item.kind === 'weather' && k === HOURLY_FORECAST_KEY) continue;
@@ -139,8 +148,9 @@ export function buildUserPrompt(input: PromptInput): string {
   lines.push('', 'Data collected this morning, grouped by source:');
   for (const g of input.groups) {
     lines.push('', `## ${g.label}${g.redacted ? ' (redacted)' : ''}`);
+    if (g.promptFormat?.sectionKind) lines.push(`Section kind: ${g.promptFormat.sectionKind}`);
     if (g.items.length === 0) lines.push('(no items)');
-    for (const item of g.items) lines.push(formatItem(item));
+    for (const item of g.items) lines.push(formatItem(item, g.promptFormat));
   }
   lines.push('', 'Write the finished brief in the specified format.');
   return lines.join('\n');
@@ -158,6 +168,7 @@ export function parseBriefDocument(data: unknown): BriefDocument {
       .filter((s): s is Record<string, unknown> => !!s && typeof s === 'object')
       .map((s) => ({
         title: String(s.title ?? ''),
+        ...(sectionKind(s) ? { kind: sectionKind(s) } : {}),
         bullets: (Array.isArray(s.bullets) ? s.bullets : [])
           .filter((b): b is Record<string, unknown> => !!b && typeof b === 'object' && typeof b.text === 'string')
           .slice(0, MAX_BULLETS)
