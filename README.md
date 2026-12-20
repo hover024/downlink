@@ -17,7 +17,7 @@
 
 The Firefox and Zen installation above lasts until the browser restarts. For an installation that stays available across restarts, use a Mozilla-signed add-on. [Firefox temporary installation](https://extensionworkshop.com/documentation/develop/temporary-installation-in-firefox/)
 
-![Downlink showing a sample calendar, inbox, weather and reminders](docs/demo.png)
+![Downlink’s offline demo in Dashboard layout with an example brief, hourly weather, and a sample Garmin card](docs/demo.png)
 
 ### Choose a layout
 
