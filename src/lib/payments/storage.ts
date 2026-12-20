@@ -68,7 +68,7 @@ function paidEntry(item: BriefItem, key: string): PaidPayment {
 
 export function setPaymentPaid(key: string, paid: boolean): Promise<void> {
   return writeStorage(async () => {
-    if (!/^[a-f0-9]{64}$/.test(key)) throw new Error('Некорректная отметка платежа.');
+    if (!/^[a-f0-9]{64}$/.test(key)) throw new Error('Invalid payment mark.');
     const entries = await loadPaidPayments();
     const marked = entries.some((entry) => entry.key === key);
     if (paid === marked) return;
@@ -78,7 +78,7 @@ export function setPaymentPaid(key: string, paid: boolean): Promise<void> {
       return;
     }
     const item = (await loadBrief())?.items.find((entry) => paymentItemKey(entry) === key);
-    if (!item) throw new Error('Позиция уже недоступна. Обновите сводку.');
+    if (!item) throw new Error('This payment is no longer available. Refresh the brief.');
     revision++;
     await save([paidEntry(item, key), ...entries]);
   });

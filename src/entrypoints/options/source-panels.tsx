@@ -1,11 +1,13 @@
+import { useText } from '../../i18n/language';
 import type { ComponentType } from 'react';
 import { PAYMENTS_DUE_SOURCE_ID } from '../../sources/payments/items';
 import { PaidPaymentsSettings } from './PaidPaymentsSettings';
 
 function PaymentsSettingsPanel() {
+  const t = useText();
   return (
     <>
-      <p className="small muted">Для сводки модели нужен режим Send to the model. Модель получит тему, отправителя, данные платежа и короткие фрагменты письма. Для локального списка выберите Keep local.</p>
+      <p className="small muted">{t("Use Send to the model for payment summaries. The model receives the subject, sender, payment fields and short excerpts. Use Keep local for a local list.")}</p>
       <PaidPaymentsSettings />
     </>
   );

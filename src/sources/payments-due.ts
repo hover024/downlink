@@ -46,18 +46,18 @@ export const paymentsDueSource: SourceIntegration<PaymentConfig> = {
       isCurrent: () => snapshot.revision === paidPaymentsRevision(),
     };
   },
-  name: 'Ждёт оплаты',
-  description: 'Счета, сроки и напоминания об оплате из Gmail или Outlook.',
+  name: 'Payments due',
+  description: 'Bills, deadlines and payment reminders from Gmail or Outlook.',
   requiresConnection: true,
   defaultPrivacy: 'redacted',
   dataPermissions: { collect: [], modelWhenFull: ['personalCommunications', 'financialAndPaymentInfo'] },
   defaultConfig: defaults,
   settings: [
     { key: 'account', label: 'Account', type: 'account', provider: ['google', 'microsoft'] },
-    { key: 'lookbackDays', label: 'Дней поиска', type: 'number', min: 1, max: MAX_LOOKBACK, step: 1 },
-    { key: 'maxMessages', label: 'Максимум писем', type: 'number', min: 1, max: MAX_MESSAGES, step: 1 },
-    { key: 'overdueGraceDays', label: 'Дней после срока', type: 'number', min: 0, max: MAX_GRACE, step: 1 },
-    { key: 'keywords', label: 'Поисковые слова', type: 'textarea', help: 'По одному слову или выражению на строку.' },
+    { key: 'lookbackDays', label: 'Search days', type: 'number', min: 1, max: MAX_LOOKBACK, step: 1 },
+    { key: 'maxMessages', label: 'Maximum messages', type: 'number', min: 1, max: MAX_MESSAGES, step: 1 },
+    { key: 'overdueGraceDays', label: 'Days after the due date', type: 'number', min: 0, max: MAX_GRACE, step: 1 },
+    { key: 'keywords', label: 'Search terms', type: 'textarea', help: 'One word or phrase per line.' },
   ],
   requiredOrigins(config, accounts) {
     const provider = accounts?.find(({ accountId }) => accountId === config.account)?.provider;
@@ -67,7 +67,7 @@ export const paymentsDueSource: SourceIntegration<PaymentConfig> = {
   },
   async collect(config, ctx) {
     const account = ctx.accounts?.find(({ accountId }) => accountId === config.account);
-    if (!account) throw new Error('Выберите подключённый аккаунт Gmail или Microsoft 365.');
+    if (!account) throw new Error('Select a connected Gmail or Microsoft 365 account.');
     const limit = setting(config.maxMessages, defaults.maxMessages, 1, MAX_MESSAGES);
     const days = setting(config.lookbackDays, defaults.lookbackDays, 1, MAX_LOOKBACK);
     const grace = setting(config.overdueGraceDays, defaults.overdueGraceDays, 0, MAX_GRACE);

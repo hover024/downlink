@@ -1,3 +1,4 @@
+import { textFor } from '../../i18n/text';
 import { useState } from 'react';
 import type { BriefLanguage } from '../../core/brief-language';
 import { garminCopy } from '../../fitness/garmin-copy';
@@ -36,12 +37,13 @@ export function FitnessPanel({ garmin, strava, now, zone, language, lookback, de
 
   const summary = garmin?.summary;
   const copy = garminCopy[language];
+  const t = textFor(language);
   const suggestion = trainingSuggestion(summary, now, zone, language);
   const history = garminHistoryWindow(summary);
   const range = new Intl.DateTimeFormat(language, { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
   const labels: Record<string, string> = { 'Latest workout': copy.latest, Sleep: copy.sleep, 'Sleep history': copy.sleepHistory };
   return (
-    <div className="sections fitness-panels" aria-label="Local fitness data">
+    <div className="sections fitness-panels" aria-label={t("Local fitness data")}>
       {garmin && (
         <section className="card fitness-garmin">
           <div className="fitness-header">
@@ -102,8 +104,8 @@ export function FitnessPanel({ garmin, strava, now, zone, language, lookback, de
       {strava && (
         <section className="card">
           <div className="fitness-header">
-            <h2>Strava export</h2>
-            {strava.demo && <span className="tag">example data</span>}
+            <h2>{t("Strava export")}</h2>
+            {strava.demo && <span className="tag">{t("example data")}</span>}
           </div>
           {strava.recent.length > 0 ? (
             <ul className="fitness-activities">
@@ -114,11 +116,11 @@ export function FitnessPanel({ garmin, strava, now, zone, language, lookback, de
                 </li>
               ))}
             </ul>
-          ) : <p className="small muted">This export has no activities.</p>}
+          ) : <p className="small muted">{t("This export has no activities.")}</p>}
           <footer className="small muted fitness-meta">
-            {strava.recent.length} of {strava.count} activities
-            {!strava.demo && <> · Imported {new Date(strava.importedAt).toLocaleDateString()}</>}
-            {strava.skipped > 0 && <> · {strava.skipped} skipped</>}
+            {t('{shown} of {total} activities', { shown: strava.recent.length, total: strava.count })}
+            {!strava.demo && <> · {t('Imported {date}', { date: new Date(strava.importedAt).toLocaleDateString(language) })}</>}
+            {strava.skipped > 0 && <> · {t('{count} skipped', { count: strava.skipped })}</>}
           </footer>
         </section>
       )}

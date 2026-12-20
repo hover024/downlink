@@ -16,15 +16,15 @@ export default defineConfig({
   },
   manifest: ({ browser, manifestVersion }) => {
     return {
-      name: 'Downlink — AI Morning Brief',
+      default_locale: 'en',
+      name: '__MSG_extensionName__',
       short_name: 'Downlink',
-      description:
-        'Start your day with a browser brief from your calendar, inbox, weather and reminders. Try the demo without an account.',
+      description: '__MSG_extensionDescription__',
       icons: { 16: 'icons/16.png', 32: 'icons/32.png', 48: 'icons/48.png', 128: 'icons/128.png' },
       permissions: ['storage', 'alarms', 'identity'],
       ...(manifestVersion === 3
-        ? { action: { default_title: 'Open Downlink' }, optional_host_permissions: optionalWebHosts, optional_permissions: ['nativeMessaging'] }
-        : { browser_action: { default_title: 'Open Downlink' }, optional_permissions: [...optionalWebHosts, 'nativeMessaging'] }),
+        ? { action: { default_title: '__MSG_openExtension__' }, optional_host_permissions: optionalWebHosts, optional_permissions: ['nativeMessaging'] }
+        : { browser_action: { default_title: '__MSG_openExtension__' }, optional_permissions: [...optionalWebHosts, 'nativeMessaging'] }),
       ...(browser === 'firefox'
         ? {
             browser_specific_settings: {

@@ -1,3 +1,5 @@
+import { UiLanguage } from '../../i18n/language';
+import { textFor } from '../../i18n/text';
 import { backgroundTheme } from '../../core/background-theme';
 import { GARMIN_CARD, STRAVA_CARD } from '../../fitness/storage';
 import { useFitnessCard } from '../../fitness/use-card';
@@ -51,11 +53,11 @@ function useClock() {
   return now;
 }
 
-const time = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
-function RawItem({ item }: { item: BriefItem }) {
+function RawItem({ item, time, language }: { item: BriefItem; time: (value: string) => string; language: BriefLanguage }) {
+  const t = textFor(language);
   const when = item.start && !item.allDay && item.kind === 'event' ? time(item.start) : null;
-  const left = typeof item.meta?.daysLeft === 'number' ? `${item.meta.daysLeft} d` : null;
+  const left = typeof item.meta?.daysLeft === 'number' ? t('{days} d', { days: item.meta.daysLeft }) : null;
   return (
     <li className="raw-item">
       <span className="raw-when">{when ?? left ?? '·'}</span>
@@ -79,9 +81,14 @@ export function BriefView({
   reviews, reviewError, checkingReviews, onCheckReviews, onToggleDemo, onRefresh, onOpenSettings,
 }: Props) {
   const { brief } = panels;
+  const t = textFor(language);
   const now = useClock();
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const clock = useMemo(() => briefClockFormat(displayLocale, zone), [displayLocale, zone]);
+  const time = (value: string | number) => {
+    const date = new Date(value);
+    return Number.isFinite(date.getTime()) ? clock.time(date) : '—';
+  };
   const day = localDateKey(now, zone);
   const photoTheme = backgroundTheme(brief, day, zone);
   const garmin = useFitnessCard(GARMIN_CARD);
@@ -95,7 +102,7 @@ export function BriefView({
     let active = true;
     void send({ type: 'daily-background', change: false }).then(
       (result) => { if (active) setBackground(result); },
-      () => { if (active) setBackground({ error: 'Downlink could not load a background photo.' }); },
+      () => { if (active) setBackground({ error: t('Downlink could not load a background photo.') }); },
     );
     return () => { active = false; };
   }, [day, dailyBackground, demo, photoTheme]);
@@ -105,7 +112,7 @@ export function BriefView({
     try {
       setBackground(await send({ type: 'daily-background', change: true }));
     } catch {
-      setBackground((current) => ({ ...current, error: 'Downlink could not load a background photo.' }));
+      setBackground((current) => ({ ...current, error: t('Downlink could not load a background photo.') }));
     } finally {
       setChangingPhoto(false);
     }
@@ -132,13 +139,13 @@ export function BriefView({
     </div>
   ) : null;
   const reviewPanel = !demo && (reviews || reviewError) ? (
-    <section className="card review-card" aria-label="GitHub review requests">
-      <h2>GitHub review requests <span className="tag">local only</span></h2>
+    <section className="card review-card" aria-label={t("GitHub review requests")}>
+      <h2>{t('GitHub review requests')} <span className="tag">{t("local only")}</span></h2>
       {reviewError && <p className="problems small" role="alert">{reviewError}</p>}
       {reviews?.items.length ? (
-        <ul>{reviews.items.map((item) => <RawItem key={item.id} item={item} />)}</ul>
-      ) : reviews && <p className="source-empty small muted">No unread review requests.</p>}
-      {reviews && <div className="small muted">Checked {time(reviews.checkedAt)}</div>}
+        <ul>{reviews.items.map((item) => <RawItem key={item.id} item={item} time={time} language={language} />)}</ul>
+      ) : reviews && <p className="source-empty small muted">{t("No unread review requests.")}</p>}
+      {reviews && <div className="small muted">{t('Checked at {time}', { time: time(reviews.checkedAt) })}</div>}
     </section>
   ) : null;
   const fitnessPanel = demo || garmin || strava
@@ -149,6 +156,7 @@ export function BriefView({
     && Boolean(doc || rawGroups.length || panels.panels);
 
   return (
+    <UiLanguage language={language}>
     <main className={photo ? 'page with-photo' : 'page'} data-layout={layout}>
       {photo && (
         <div className="brief-backdrop" aria-hidden="true">
@@ -160,47 +168,47 @@ export function BriefView({
           <div className="date">{clock.date(now)}</div>
           <div className="clock">{clock.time(now)}</div>
         </div>
-        <nav className="actions" aria-label="Brief actions">
-          {(demo || !empty) && <button onClick={onToggleDemo}>{demo ? 'Exit demo' : 'Try demo'}</button>}
+        <nav className="actions" aria-label={t("Brief actions")}>
+          {(demo || !empty) && <button onClick={onToggleDemo}>{demo ? t('Exit demo') : t('Try demo')}</button>}
           {!demo && (
-            <button onClick={onRefresh} disabled={running || !configured} title="Collect data and write a new brief">
-              {running ? 'Updating…' : 'Refresh'}
+            <button onClick={onRefresh} disabled={running || !configured} title={t("Collect data and write a new brief")}>
+              {running ? t('Updating…') : t('Refresh')}
             </button>
           )}
           {!demo && onCheckReviews && (
             <button onClick={onCheckReviews} disabled={checkingReviews}>
-              {checkingReviews ? 'Checking reviews…' : 'Check for reviews'}
+              {checkingReviews ? t('Checking reviews…') : t('Check for reviews')}
             </button>
           )}
           {!demo && dailyBackground && (
             <button disabled={changingPhoto} onClick={() => void changePhoto()}>
-              {changingPhoto ? 'Finding photo…' : 'Change photo'}
+              {changingPhoto ? t('Finding photo…') : t('Change photo')}
             </button>
           )}
           <label className="layout-control">
-            <span>Layout</span>
+            <span>{t("Layout")}</span>
             <select value={layout} onChange={(event) => onChangeLayout(normalizeBriefLayout(event.target.value))}>
-              {Object.entries(BRIEF_LAYOUTS).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+              {Object.entries(BRIEF_LAYOUTS).map(([id, name]) => <option key={id} value={id}>{t(name)}</option>)}
             </select>
           </label>
-          <button onClick={onOpenSettings}>Settings</button>
+          <button onClick={onOpenSettings}>{t("Settings")}</button>
         </nav>
       </header>
 
-      {demo && <p className="demo-label small">Demo · Sample data</p>}
-      {!demo && dailyBackground && background.error && <p role="status" className="background-status small">{background.error}</p>}
+      {demo && <p className="demo-label small">{t("Demo · Sample data")}</p>}
+      {!demo && dailyBackground && background.error && <p role="status" className="background-status small">{t(background.error)}</p>}
 
       {!demo && reconnectAccounts.length > 0 && (
-        <aside className="problems small" aria-label="Account connections">
-          {reconnectAccounts.map((account) => <div key={account.accountId}>Reconnect {account.label}.</div>)}
-          <button onClick={onOpenSettings}>Manage accounts</button>
+        <aside className="problems small" aria-label={t("Account connections")}>
+          {reconnectAccounts.map((account) => <div key={account.accountId}>{t('Reconnect {name}.', { name: account.label })}</div>)}
+          <button onClick={onOpenSettings}>{t("Manage accounts")}</button>
         </aside>
       )}
-      {!demo && refreshError && <p className="problems small" role="alert">{refreshError}</p>}
+      {!demo && refreshError && <p className="problems small" role="alert">{t(refreshError)}</p>}
       {refreshFailed && (
         <aside className="problems small" role="status">
-          <div>{usingLastBrief ? 'Showing the last successful brief. The latest refresh failed.' : 'The brief could not be refreshed.'}</div>
-          {refresh?.retryAt && <div>Downlink will retry at {time(new Date(refresh.retryAt).toISOString())}.</div>}
+          <div>{usingLastBrief ? t('Showing the last successful brief. The latest refresh failed.') : t('The brief could not be refreshed.')}</div>
+          {refresh?.retryAt && <div>{t('Downlink will retry at {time}.', { time: time(refresh.retryAt) })}</div>}
           {usingLastBrief && refresh?.errors.map((error) => <div key={error.instanceId}>{error.label}: {error.message}</div>)}
         </aside>
       )}
@@ -209,18 +217,18 @@ export function BriefView({
 
       {!demo && empty && (
         <section className="empty">
-          <h1>Your morning brief lives here.</h1>
-          <p className="muted">Open a sample brief or set up your own calendar, inbox, weather and reminders.</p>
+          <h1>{t("Your morning brief lives here.")}</h1>
+          <p className="muted">{t("Open a sample brief or set up your own calendar, inbox, weather and reminders.")}</p>
           <div className="actions">
-            <button className="primary" onClick={onToggleDemo}>Try demo</button>
-            <button onClick={onOpenSettings}>Set up Downlink</button>
+            <button className="primary" onClick={onToggleDemo}>{t("Try demo")}</button>
+            <button onClick={onOpenSettings}>{t("Set up Downlink")}</button>
           </div>
         </section>
       )}
 
       {configured && !brief && (
         <section className="empty">
-          <p className="muted">{running ? 'Writing your first brief…' : 'No brief yet.'}</p>
+          <p className="muted">{running ? t('Writing your first brief…') : t('No brief yet.')}</p>
         </section>
       )}
 
@@ -251,12 +259,12 @@ export function BriefView({
                 return (
                   <section key={g.instanceId} className={mail ? 'card mail-card' : 'card'}>
                     <h2>
-                      {g.label}
-                      {g.privacy === 'local' && <span className="tag">local only</span>}
+                      {t(g.label)}
+                      {g.privacy === 'local' && <span className="tag">{t("local only")}</span>}
                     </h2>
-                    {items.length === 0 ? <p className="source-empty small muted">No matching items.</p>
+                    {items.length === 0 ? <p className="source-empty small muted">{t("No matching items.")}</p>
                       : mail ? <MailList items={items} language={language} />
-                      : <ul>{items.map((item) => <RawItem key={item.id} item={item} />)}</ul>}
+                      : <ul>{items.map((item) => <RawItem key={item.id} item={item} time={time} language={language} />)}</ul>}
                   </section>
                 );
               })}
@@ -265,7 +273,7 @@ export function BriefView({
 
           {brief && (brief.errors.length > 0 || brief.llmError) && (
             <aside className="problems small">
-              {brief.llmError && <div>Summary: {modelErrorMessage(brief.llmError, language)}</div>}
+              {brief.llmError && <div>{t('Summary')}: {modelErrorMessage(brief.llmError, language)}</div>}
               {brief.errors.map((e) => (
                 <div key={e.instanceId}>
                   {e.label}: {e.message}
@@ -275,7 +283,7 @@ export function BriefView({
           )}
         </div>
         {showSidebar && (
-          <aside className="brief-sidebar" aria-label="Weather, reviews and fitness">
+          <aside className="brief-sidebar" aria-label={t("Weather, reviews and fitness")}>
             {weatherPanel}
             {reviewPanel}
             {fitnessPanel}
@@ -286,10 +294,10 @@ export function BriefView({
 
       {brief && !demo && (
         <footer className="meta small muted">
-          {refreshFailed && !usingLastBrief ? 'Attempted' : 'Updated'} {time(brief.generatedAt)}
+          {t(refreshFailed && !usingLastBrief ? 'Attempted' : 'Updated')} {time(brief.generatedAt)}
           {brief.model && <> · {brief.model}</>}
-          {brief.usage && <> · {brief.usage.inputTokens + brief.usage.outputTokens} tokens</>}
-          {brief.llmRetried && <> · Retried after the output limit was reached</>}
+          {brief.usage && <> · {t('{count} tokens', { count: brief.usage.inputTokens + brief.usage.outputTokens })}</>}
+          {brief.llmRetried && <> · {t('Retried after the output limit was reached')}</>}
         </footer>
       )}
       {photo && (
@@ -301,5 +309,6 @@ export function BriefView({
         </div>
       )}
     </main>
+    </UiLanguage>
   );
 }

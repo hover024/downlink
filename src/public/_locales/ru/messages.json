@@ -1,0 +1,5 @@
+{
+  "extensionName": { "message": "Downlink — утренняя сводка" },
+  "extensionDescription": { "message": "Утренняя сводка из календаря, почты, прогноза погоды и напоминаний прямо в браузере. Демо доступно без аккаунта." },
+  "openExtension": { "message": "Открыть Downlink" }
+}

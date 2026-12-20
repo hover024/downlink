@@ -1,3 +1,4 @@
+import { useText } from '../../i18n/language';
 import { useEffect, useState } from 'react';
 import { requestDataPermissions } from '../../lib/data-consent';
 import { GITHUB_DATA, GITHUB_ORIGINS, GITHUB_VERIFY } from '../../lib/oauth/github-config';
@@ -13,6 +14,7 @@ interface Props {
 }
 
 export function GithubConnection({ dataPermissions, added, onAdd, onBack }: Props) {
+  const t = useText();
   const [status, setStatus] = useState<GithubConnectionStatus>();
   const [clientId, setClientId] = useState(publicClientId);
   const [pending, setPending] = useState(false);
@@ -78,16 +80,16 @@ export function GithubConnection({ dataPermissions, added, onAdd, onBack }: Prop
 
   return (
     <>
-      <p>Read unread review requests and mentions from one GitHub account. GitHub’s notifications permission also permits writes. Downlink only reads.</p>
+      <p>{t("Read unread review requests and mentions from one GitHub account. GitHub’s notifications permission also permits writes. Downlink only reads.")}</p>
       {attempt ? (
         <>
-          <p>Open GitHub and enter <strong>{attempt.userCode}</strong>. Return here after authorizing.</p>
+          <p>{t('Open GitHub and enter')} <strong>{attempt.userCode}</strong>. {t('Return here after authorizing.')}</p>
           <div className="account-actions">
-            <a href={GITHUB_VERIFY} target="_blank" rel="noreferrer">Open GitHub</a>
+            <a href={GITHUB_VERIFY} target="_blank" rel="noreferrer">{t("Open GitHub")}</a>
             <button disabled={pending} onClick={() => void navigator.clipboard.writeText(attempt.userCode)
               .then(() => setCopied(true), () => setError('Select the displayed code to copy it.'))}>{copied ? 'Copied' : 'Copy code'}</button>
-            {pollPaused && <button onClick={() => void run(() => send({ type: 'github-status' }))}>Resume checking</button>}
-            <button disabled={pending} onClick={() => void run(() => send({ type: 'github-cancel', attemptId: attempt.id }))}>Cancel sign-in</button>
+            {pollPaused && <button onClick={() => void run(() => send({ type: 'github-status' }))}>{t("Resume checking")}</button>}
+            <button disabled={pending} onClick={() => void run(() => send({ type: 'github-cancel', attemptId: attempt.id }))}>{t("Cancel sign-in")}</button>
           </div>
         </>
       ) : status?.connected ? (
@@ -98,21 +100,21 @@ export function GithubConnection({ dataPermissions, added, onAdd, onBack }: Prop
               <button className="primary" disabled={pending} onClick={() => void run(async () => {
                 await requestAccess();
                 return send({ type: 'github-status' });
-              })}>Restore GitHub access</button>
+              })}>{t("Restore GitHub access")}</button>
             )}
-            {status.accessGranted && !added && <button className="primary" disabled={pending} onClick={onAdd}>Add GitHub Notifications</button>}
-            <button disabled={pending} onClick={() => void run(() => send({ type: 'github-disconnect' }))}>Disconnect GitHub</button>
+            {status.accessGranted && !added && <button className="primary" disabled={pending} onClick={onAdd}>{t("Add GitHub Notifications")}</button>}
+            <button disabled={pending} onClick={() => void run(() => send({ type: 'github-disconnect' }))}>{t("Disconnect GitHub")}</button>
           </div>
         </>
       ) : (
         <>
           {!publicClientId && (
             <label className="field">
-              <span className="label">GitHub OAuth App Client ID</span>
+              <span className="label">{t("GitHub OAuth App Client ID")}</span>
               <input value={clientId} onChange={(event) => setClientId(event.target.value)} disabled={pending} autoComplete="off" />
               <span className="help">
                 Use the public Client ID of an OAuth App with Device Flow enabled.{' '}
-                <a href="https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/creating-an-oauth-app" target="_blank" rel="noreferrer">Create a GitHub OAuth App</a>
+                <a href="https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/creating-an-oauth-app" target="_blank" rel="noreferrer">{t("Create a GitHub OAuth App")}</a>
               </span>
             </label>
           )}
@@ -124,7 +126,7 @@ export function GithubConnection({ dataPermissions, added, onAdd, onBack }: Prop
         </>
       )}
       {error && <p className="small error" role="alert">{error}</p>}
-      <button disabled={pending} onClick={onBack}>Back</button>
+      <button disabled={pending} onClick={onBack}>{t("Back")}</button>
     </>
   );
 }

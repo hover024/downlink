@@ -43,6 +43,6 @@ describe('paid payment local storage', () => {
     ];
     expect([...(await paidPaymentsSnapshot()).keys]).toEqual([keyB]);
     expect(db.paidPayments).toHaveLength(1);
-    await expect(setPaymentPaid(keyA, true)).rejects.toThrow('Позиция уже недоступна');
+    await expect(setPaymentPaid(keyA, true)).rejects.toThrow('This payment is no longer available');
   });
 });
