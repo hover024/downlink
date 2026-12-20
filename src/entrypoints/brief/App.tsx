@@ -17,7 +17,7 @@ import { BRIEF_LAYOUT_KEY, loadBriefLayout, normalizeBriefLayout, saveBriefLayou
 export function App() {
   const [brief, setBrief] = useState<BriefResult | null>(null);
   const [refresh, setRefresh] = useState<BriefRefresh | null>(null);
-  const [demo, setDemo] = useState<BriefResult | null>(() =>
+  const [demo] = useState<BriefResult | null>(() =>
     new URLSearchParams(location.search).get('demo') === '1' ? sampleBrief() : null);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [status, setStatus] = useState<RunStatus>({ running: false });
@@ -75,6 +75,21 @@ export function App() {
   }, [githubEnabled]);
 
   const configured = !!settings && settings.sources.some((source) => source.enabled);
+  useEffect(() => {
+    if (!loaded || !configured || demo) return;
+    const catchUp = () => {
+      if (document.visibilityState === 'visible') void send({ type: 'catch-up' }).catch(() => undefined);
+    };
+    catchUp();
+    document.addEventListener('visibilitychange', catchUp);
+    window.addEventListener('focus', catchUp);
+    window.addEventListener('online', catchUp);
+    return () => {
+      document.removeEventListener('visibilitychange', catchUp);
+      window.removeEventListener('focus', catchUp);
+      window.removeEventListener('online', catchUp);
+    };
+  }, [loaded, configured, demo]);
   const language = briefLanguage(settings?.language);
   const panels = useSourceBriefPanels(demo ?? (configured ? brief : null), settings?.sources ?? [], language, !!demo, setRefreshError);
   if (!loaded) return null;
@@ -107,7 +122,7 @@ export function App() {
           .catch((error: unknown) => setReviewError(error instanceof Error ? error.message : 'GitHub could not check for reviews.'))
           .finally(() => setCheckingReviews(false));
       } : undefined}
-      onToggleDemo={() => setDemo((current) => current ? null : sampleBrief())}
+      onExitDemo={() => location.replace('./brief.html')}
       onRefresh={() => {
         setRefreshError(undefined);
         void send({ type: 'refresh' }).catch(() => setRefreshError('Downlink could not refresh the brief. Try again.'));

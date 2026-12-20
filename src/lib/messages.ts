@@ -13,6 +13,7 @@ export interface GithubConnectionStatus {
 
 interface Commands {
   refresh: [undefined, BriefGenerationFeedback];
+  'catch-up': [undefined, void];
   'daily-background': [{ change: boolean }, BackgroundResult];
   'check-reviews': [undefined, void];
   'set-payment-paid': [{ key: string; paid: boolean }, void];

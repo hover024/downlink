@@ -41,7 +41,7 @@ interface Props {
   reviewError?: string;
   checkingReviews: boolean;
   onCheckReviews?: () => void;
-  onToggleDemo: () => void;
+  onExitDemo: () => void;
   onRefresh: () => void;
   onOpenSettings: () => void;
 }
@@ -70,7 +70,7 @@ function RawItem({ item, time, language }: { item: BriefItem; time: (value: stri
 export function BriefView({
   panels, demo, language, garminLookback, layout, onChangeLayout, dailyBackground, displayLocale,
   configured, running, reconnectAccounts, refreshError, refresh,
-  reviews, reviewError, checkingReviews, onCheckReviews, onToggleDemo, onRefresh, onOpenSettings,
+  reviews, reviewError, checkingReviews, onCheckReviews, onExitDemo, onRefresh, onOpenSettings,
 }: Props) {
   const { brief } = panels;
   const t = textFor(language);
@@ -125,7 +125,7 @@ export function BriefView({
     ...reconnectAccounts.map((account) => t('Reconnect {name}.', { name: account.label })),
     ...(refreshError ? [t(refreshError)] : []),
     ...(refreshFailed ? [t(usingLastBrief ? 'Showing the last successful brief. The latest refresh failed.' : 'The brief could not be refreshed.')] : []),
-    ...(refreshFailed && refresh?.retryAt ? [t('Downlink will retry at {time}.', { time: time(refresh.retryAt) })] : []),
+    ...(refresh?.retryAt ? [t('Downlink will retry at {time}.', { time: time(refresh.retryAt) })] : []),
     ...(brief?.llmError ? [t('Summary') + ': ' + modelErrorMessage(brief.llmError, language)] : []),
     ...errors.map(({ label, message }) => t(label) + ': ' + t(message)),
   ])];
@@ -170,7 +170,7 @@ export function BriefView({
       <header className="top">
         <Clock format={clock} />
         <nav className="actions" aria-label={t("Brief actions")}>
-          {(demo || !empty) && <button onClick={onToggleDemo}>{demo ? t('Exit demo') : t('Try demo')}</button>}
+          {demo && <button onClick={onExitDemo}>{t('Exit demo')}</button>}
           {!demo && (
             <button onClick={onRefresh} disabled={running || !configured} title={t("Collect data and write a new brief")}>
               {running ? t('Updating…') : t('Refresh')}
@@ -210,10 +210,9 @@ export function BriefView({
       {!demo && empty && (
         <section className="empty">
           <h1>{t("Your morning brief lives here.")}</h1>
-          <p className="muted">{t("Open a sample brief or set up your own calendar, inbox, weather and reminders.")}</p>
+          <p className="muted">{t("Set up your calendar, inbox, weather and reminders to start.")}</p>
           <div className="actions">
-            <button className="primary" onClick={onToggleDemo}>{t("Try demo")}</button>
-            <button onClick={onOpenSettings}>{t("Set up Downlink")}</button>
+            <button className="primary" onClick={onOpenSettings}>{t("Set up Downlink")}</button>
           </div>
         </section>
       )}

@@ -6,6 +6,7 @@ import { GARMIN_CARD } from '../src/fitness/storage';
 const fake = vi.hoisted(() => ({
   db: {} as Record<string, unknown>,
   alarm: vi.fn<(handler: (alarm: { name: string }) => Promise<void>) => void>(),
+  install: vi.fn<(handler: (details: { reason: string }) => Promise<void>) => void>(),
   toolbar: vi.fn<(handler: () => void) => void>(),
   createTab: vi.fn(),
   updateTab: vi.fn(),
@@ -23,7 +24,7 @@ vi.mock('wxt/browser', () => ({
     runtime: {
       getURL: (path: string) => `moz-extension://fixture${path}`,
       getContexts: fake.contexts,
-      onInstalled: { addListener: vi.fn() },
+      onInstalled: { addListener: fake.install },
       onStartup: { addListener: vi.fn() },
       onMessage: { addListener: vi.fn() },
     },
@@ -44,6 +45,14 @@ beforeEach(() => {
   fake.contexts.mockResolvedValue([]);
   fake.db = { settings: defaultSettings(), [GARMIN_CARD]: { device: 'Fixture watch' } };
   background.main();
+});
+
+it('opens the live setup page when installed and stays in the current tab on update', async () => {
+  const installed = fake.install.mock.calls[0]![0];
+  await installed({ reason: 'install' });
+  await installed({ reason: 'update' });
+  expect(fake.createTab).toHaveBeenCalledOnce();
+  expect(fake.createTab).toHaveBeenCalledWith({ url: 'moz-extension://fixture/brief.html' });
 });
 
 it('opens a standalone brief for fitness-only users on the daily alarm', async () => {

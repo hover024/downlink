@@ -29,6 +29,7 @@ const ALARM = 'daily-brief';
 const RETRY_ALARM = 'brief-retry';
 const BRIEF_PAGE = '/brief.html';
 let generation: Promise<BriefGenerationFeedback> | undefined;
+let scheduleCheck: { resuming: boolean; done: Promise<void> } | undefined;
 
 async function openBrief() {
   const url = browser.runtime.getURL(BRIEF_PAGE);
@@ -78,7 +79,7 @@ async function runGeneration(revision: number): Promise<BriefGenerationFeedback>
   const [settings, previous, previousRefresh] = await Promise.all([loadSettings(), loadBrief(), loadBriefRefresh()]);
   const githubRevision = getGithubRevision();
   const modelName = settings.provider.id === 'anthropic' ? 'Claude' : 'the model';
-  if (!settings.sources.some((source) => source.enabled)) {
+  if (!settings.sources.some((source) => source.enabled && sources[source.sourceId])) {
     return { message: `No request sent to ${modelName}. Enable a source to generate a brief.`, warning: true };
   }
   await saveStatus({ running: true, startedAt: new Date().toISOString() });
@@ -113,7 +114,7 @@ async function runGeneration(revision: number): Promise<BriefGenerationFeedback>
       },
     });
     const refresh = nextRefresh(brief, previous, previousRefresh, settings.briefTime, new Date(), transientFailure);
-    const keepLastBrief = transientFailure && Boolean(previous?.groups.length);
+    const keepLastBrief = transientFailure && !brief.groups.length && Boolean(previous?.groups.length);
     const feedback = describeGeneration(brief, { name: modelName, consent: settings.modelConsent, request: modelRequest, language: settings.language });
     if (!await saveBriefForRevision(brief, revision, { refresh, keepLastBrief, githubRevision })) {
       return { message: `${feedback.message} Settings changed before the result could be saved.`, warning: true };
@@ -125,12 +126,24 @@ async function runGeneration(revision: number): Promise<BriefGenerationFeedback>
   }
 }
 
-/** Catch up if the machine was asleep or the browser closed at brief time. */
-async function catchUp() {
+/** The alarm, startup and foreground events can arrive together. */
+function catchUp(resuming = false): Promise<void> {
+  if (scheduleCheck) {
+    const { done, resuming: alreadyResuming } = scheduleCheck;
+    return resuming && !alreadyResuming ? done.then(() => catchUp(true)) : done;
+  }
+  if (generation) return generation.then(() => undefined);
+
+  const done = checkSchedule(resuming).finally(() => { scheduleCheck = undefined; });
+  scheduleCheck = { resuming, done };
+  return done;
+}
+
+async function checkSchedule(resuming: boolean) {
   const [settings, brief, refresh] = await Promise.all([loadSettings(), loadBrief(), loadBriefRefresh()]);
-  if (!settings.sources.some((s) => s.enabled)) {
+  if (!settings.sources.some((source) => source.enabled && sources[source.sourceId])) {
     await browser.alarms.clear(RETRY_ALARM);
-  } else if (shouldCatchUp(brief, refresh, settings.briefTime, new Date())) {
+  } else if (shouldCatchUp(brief, refresh, settings.briefTime, new Date(), resuming)) {
     await generate();
   } else {
     await scheduleRetry();
@@ -152,12 +165,15 @@ export default defineBackground(() => {
 
   browser.runtime.onInstalled.addListener(async ({ reason }) => {
     await schedule();
-    if (reason === 'install') await browser.tabs.create({ url: browser.runtime.getURL(BRIEF_PAGE) + '?demo=1' });
+    if (reason === 'install') await browser.tabs.create({ url: browser.runtime.getURL(BRIEF_PAGE) });
   });
 
   browser.runtime.onStartup.addListener(async () => {
-    await schedule();
-    await Promise.all([catchUp(), STORE_BUILD ? undefined : refreshGarmin(true)]);
+    await Promise.all([schedule(), catchUp(true), STORE_BUILD ? undefined : refreshGarmin(true)]);
+  });
+
+  browser.windows?.onFocusChanged?.addListener((windowId) => {
+    if (windowId !== browser.windows.WINDOW_ID_NONE) return catchUp(true).catch(console.error);
   });
 
   browser.alarms.onAlarm.addListener(async (alarm) => {
@@ -166,6 +182,7 @@ export default defineBackground(() => {
   });
   const handlers: Partial<MessageHandlers> = {
     refresh: generate,
+    'catch-up': () => catchUp(true),
     'check-reviews': checkGithubReviews,
     'set-payment-paid': ({ key, paid }) => setPaymentPaid(key, paid),
     'save-settings': async ({ settings }) => {
@@ -194,6 +211,6 @@ export default defineBackground(() => {
   // The worker can be unloaded while a run is in progress.
   void Promise.all([
     browser.alarms.get(ALARM).then((alarm) => alarm ? undefined : schedule()),
-    saveStatus({ running: false }).then(catchUp),
+    saveStatus({ running: false }).then(() => catchUp()),
   ]).catch(console.error);
 });

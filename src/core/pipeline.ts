@@ -141,7 +141,7 @@ export async function runPipeline(settings: Settings, deps: PipelineDeps): Promi
     llmGroups.push({ sourceId: inst.sourceId, label: redacted ? 'Redacted source' : inst.label, redacted, items: promptItems, promptFormat });
   });
 
-  const transientFailure = errors.length > 0 && groups.length === 0 && errors.every(({ instanceId }) => transient.has(instanceId));
+  const transientFailure = errors.some(({ instanceId }) => transient.has(instanceId));
   const result: PipelineResult = {
     generatedAt: now.toISOString(), document: null, items, groups, errors, transientFailure, modelRequest: 'skipped',
   };
@@ -209,6 +209,10 @@ export async function runPipeline(settings: Settings, deps: PipelineDeps): Promi
     result.model = out.model;
     if (out.usage) result.usage = out.usage;
   } catch (e) {
+    if (e instanceof DeadlineError || (e instanceof TypeError && result.modelRequest === 'attempted')
+      || (e instanceof HttpError && (e.status === 429 || e.status >= 500))) {
+      result.transientFailure = true;
+    }
     if (e instanceof ModelError) result.llmError = e.code;
     else if (e instanceof DeadlineError) result.llmError = 'model_timeout';
     else if (e instanceof OutputTruncatedError) result.llmError = 'output_truncated';

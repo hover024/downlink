@@ -31,7 +31,7 @@ The default `npm run build` and `npm run build:firefox` commands produce the ful
 
 **Description** — Start the day with your calendar, inbox, Teams messages, weather, and reminders in one brief. Try the offline demo without keys or accounts. Choose what stays on your device and what the optional model can use.
 
-**Chrome Web Store and AMO** — A fresh install opens the offline demo. The toolbar button opens the brief later. For a live check without accounts, use **Set up Downlink**, add **Reminders & countdowns**, and choose **Save and generate now** with model sharing off. Try a public HTTPS RSS feed to check host permissions. New Tab stays under browser control. Set an upcoming time in **Brief** and check that the scheduled tab opens.
+**Chrome Web Store and AMO** — A fresh install opens the brief with a setup prompt. The example in the README uses fictional data. The toolbar button opens the brief later. For a live check without accounts, use **Set up Downlink**, add **Reminders & countdowns**, and choose **Save and generate now** with model sharing off. Try a public HTTPS RSS feed to check host permissions. New Tab stays under browser control. Set an upcoming time in **Brief** and check that the scheduled tab opens.
 
 **Accounts** — Microsoft 365 requires a work or school account and a Microsoft Entra app registration with the redirect URI shown by the extension. Test Outlook Calendar, Inbox and Teams with a consenting tenant using the final browser IDs. GitHub requires an OAuth client ID with Device Flow enabled. The demo works without either account.
 
