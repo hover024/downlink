@@ -2,7 +2,7 @@
 
 See [AGENTS.md](AGENTS.md) for branch, pull request, and data access rules.
 
-Use Node 22.13+ in the Node 22 line or Node 24 LTS. Open the Downlink brief from the toolbar and click **Try demo** for the bundled demo.
+Use Node 22.13+ in the Node 22 line or Node 24 LTS. For the offline fixture used in README screenshots, open the Downlink brief from the toolbar and add `?demo=1` to its URL.
 
 ```bash
 npm ci

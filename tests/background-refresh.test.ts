@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { defaultSettings } from '../src/core/settings';
+import { modelDestination } from '../src/core/host-permissions';
 import type { BriefResult } from '../src/core/types';
 import background from '../src/entrypoints/background';
 import { loadBrief, loadBriefRefresh, loadSettings, saveBriefForRevision, savePreferences, getBriefRevision } from '../src/lib/storage';
@@ -8,6 +9,9 @@ const fake = vi.hoisted(() => ({
   db: {} as Record<string, unknown>,
   alarm: vi.fn<(handler: (alarm: { name: string }) => Promise<void>) => void>(),
   alarmCreate: vi.fn(),
+  startup: vi.fn<(handler: () => Promise<void>) => void>(),
+  focus: vi.fn<(handler: (windowId: number) => void | Promise<void>) => void>(),
+  message: vi.fn<(handler: (input: unknown, sender: unknown, reply: (value: unknown) => void) => boolean) => void>(),
   alarmClear: vi.fn(),
   fetch: vi.fn<typeof fetch>(),
 }));
@@ -25,8 +29,9 @@ vi.mock('wxt/browser', () => ({
       onAlarm: { addListener: fake.alarm }, get: async () => ({ name: 'daily-brief' }),
       create: fake.alarmCreate, clear: fake.alarmClear,
     },
+    windows: { WINDOW_ID_NONE: -1, onFocusChanged: { addListener: fake.focus } },
     runtime: {
-      onInstalled: { addListener: vi.fn() }, onStartup: { addListener: vi.fn() }, onMessage: { addListener: vi.fn() },
+      onInstalled: { addListener: vi.fn() }, onStartup: { addListener: fake.startup }, onMessage: { addListener: fake.message },
     },
     storage: {
       local: {
@@ -50,6 +55,12 @@ const cached = (generatedAt: Date): BriefResult => ({
   groups: [{ instanceId: 'rss', label: 'Fixture feed', privacy: 'local', itemIds: [] }],
 });
 const fire = (name = 'daily-brief') => fake.alarm.mock.calls[0]![0]({ name });
+const open = () => fake.startup.mock.calls[0]![0]();
+const focus = (windowId = 1) => fake.focus.mock.calls[0]![0](windowId);
+const openBriefPage = () => new Promise<unknown>((resolve, reject) => {
+  const handled = fake.message.mock.calls[0]![0]({ type: 'catch-up' }, {}, resolve);
+  if (!handled) reject(new Error('Catch-up message was not handled'));
+});
 
 beforeEach(async () => {
   vi.clearAllMocks();
@@ -79,6 +90,79 @@ it('catches up from the daily alarm after the scheduled time', async () => {
   await fire();
   expect(fake.fetch).toHaveBeenCalledOnce();
   expect(await loadBrief()).toMatchObject({ generatedAt: today.toISOString(), items: [{ title: 'Fresh headline' }] });
+});
+
+it('catches up from browser startup after missing the alarm', async () => {
+  await open();
+  expect(fake.fetch).toHaveBeenCalledOnce();
+  expect(await loadBrief()).toMatchObject({ generatedAt: today.toISOString() });
+  expect(fake.alarmCreate).toHaveBeenCalledWith('daily-brief', { when: new Date(2026, 11, 21, 7, 30).getTime() });
+});
+
+it('catches up when the browser regains focus and skips blur or repeated focus', async () => {
+  await focus(-1);
+  expect(fake.fetch).not.toHaveBeenCalled();
+  await focus();
+  await focus(2);
+  expect(fake.fetch).toHaveBeenCalledOnce();
+  expect(await loadBrief()).toMatchObject({ generatedAt: today.toISOString() });
+});
+
+it('shares a single run between startup, the alarm, browser focus and opening the brief', async () => {
+  const pending = Promise.withResolvers<Response>();
+  fake.fetch.mockReturnValueOnce(pending.promise);
+  const completed = Promise.all([open(), fire(), focus(), openBriefPage()]);
+  await vi.waitFor(() => expect(fake.fetch).toHaveBeenCalledOnce());
+  pending.resolve(rss('Fresh headline'));
+  expect((await completed).at(-1)).toMatchObject({ ok: true });
+  expect(fake.fetch).toHaveBeenCalledOnce();
+  expect(await openBriefPage()).toMatchObject({ ok: true });
+  expect(fake.fetch).toHaveBeenCalledOnce();
+});
+
+it('can recover when returning later after the alarm retries run out', async () => {
+  fake.fetch.mockRejectedValue(new TypeError('Fixture offline'));
+  await fire();
+  for (let retry = 0; retry < 3; retry++) {
+    vi.setSystemTime((await loadBriefRefresh())!.retryAt!);
+    await fire('brief-retry');
+  }
+  expect(fake.fetch).toHaveBeenCalledTimes(4);
+  const refresh = (await loadBriefRefresh())!;
+  expect(refresh.retryAt).toBeUndefined();
+  await focus();
+  expect(fake.fetch).toHaveBeenCalledTimes(4);
+
+  vi.setSystemTime(refresh.resumeRetryAt!);
+  await fire('brief-retry');
+  expect(fake.fetch).toHaveBeenCalledTimes(4);
+  fake.fetch.mockReset().mockImplementation(async () => rss('Back online'));
+  await focus();
+  expect(fake.fetch).toHaveBeenCalledOnce();
+  expect(await loadBrief()).toMatchObject({ items: [{ title: 'Back online' }] });
+});
+
+it('retries a temporary model failure even when local items are available', async () => {
+  const settings = await loadSettings();
+  const provider = { ...settings.provider, apiKey: 'fixture-key' };
+  await savePreferences({
+    ...settings, provider, modelConsent: true, modelBinding: modelDestination(provider),
+    sources: [{ ...settings.sources[0]!, privacy: 'full' }],
+  });
+  const doc = { headline: 'Fresh summary', sections: [] };
+  const requests = vi.fn()
+    .mockResolvedValueOnce(Response.json({}, { status: 503 }))
+    .mockResolvedValueOnce(Response.json({ content: [{ type: 'text', text: JSON.stringify(doc) }] }));
+  fake.fetch.mockImplementation(async (_input, init) => init?.method === 'POST' ? requests() : rss('Local headline'));
+
+  await fire();
+  expect(await loadBrief()).toMatchObject({ document: null, llmError: 'model_failed', items: [{ title: 'Local headline' }] });
+  await focus();
+  expect(requests).toHaveBeenCalledOnce();
+  vi.setSystemTime((await loadBriefRefresh())!.retryAt!);
+  await focus();
+  expect(requests).toHaveBeenCalledTimes(2);
+  expect(await loadBrief()).toMatchObject({ document: doc });
 });
 
 it('keeps the successful brief on a temporary failure and retries at the next alarm', async () => {

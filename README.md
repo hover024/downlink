@@ -11,10 +11,10 @@ A browser extension that turns your calendar, inbox, weather, and reminders into
 1. Use Node 22.13+ or 24 LTS. Clone the repository and run `npm ci`.
 2. **Chrome** — Run `npm run build` and load `.output/chrome-mv3` through **Developer mode → Load unpacked** at `chrome://extensions`.
 3. **Zen or Firefox** — Run `npm run build:firefox`. At `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on** and select `.output/firefox-mv2/manifest.json`.
-4. The bundled demo opens automatically and works offline. To use your own data, choose **Set up Downlink** and add an ICS calendar, weather, or reminders from **+ Integration**.
+4. The brief opens with a setup prompt on first install. Choose **Set up Downlink** and add an ICS calendar, weather, or reminders from **+ Integration**.
 5. For AI summaries, choose Claude, an OpenAI-compatible provider, or local Ollama. Enter a key if the endpoint requires one, enable model sharing and select **Save and generate now**.
 
-The toolbar button reopens the brief. **Layout** switches among Cards, Journal and Dashboard. You can schedule the brief to open automatically. The browser keeps its usual New Tab page. Temporary Firefox and Zen installs expire on restart. [Persistent Zen development profile](CONTRIBUTING.md#develop-in-zen) · [Store release procedure](docs/release.md)
+The toolbar button reopens the brief. **Layout** switches among Cards, Journal and Dashboard. You can schedule the brief to open automatically. If it misses the scheduled run, Downlink catches up when the browser starts, gains focus, or you open the brief. The browser keeps its usual New Tab page. Temporary Firefox and Zen installs expire on restart. [Persistent Zen development profile](CONTRIBUTING.md#develop-in-zen) · [Store release procedure](docs/release.md)
 
 ## Sources
 
