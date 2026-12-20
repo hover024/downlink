@@ -1,6 +1,6 @@
 # Connect GitHub Notifications
 
-Downlink reads unread review requests, mentions and team mentions for one GitHub account per browser profile. It looks at the most recent 50 unread notifications and displays up to 10 matches. GitHub's `notifications` scope also permits changing notification state. Downlink only makes GET requests to the notifications API. By default the resulting list stays local and is excluded from model prompts.
+Downlink reads unread review requests, mentions and team mentions for one GitHub account per browser profile. It scans up to five pages of unread notifications, at most 250 entries, and displays up to 10 matches. GitHub's `notifications` scope also permits changing notification state. Downlink only makes GET requests to the notifications API. By default the resulting list stays local and is excluded from model prompts.
 
 ## Set up the OAuth App
 

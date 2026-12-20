@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { SourceContext } from '../src/core/types';
 import { GITHUB_ACCOUNT_ID } from '../src/lib/oauth/github-config';
 import { readOnlyFetch } from '../src/lib/read-only-fetch';
-import { githubNotificationsSource, notificationItems } from '../src/sources/github-notifications';
+import { collectGithubNotifications, githubNotificationsSource, notificationItems } from '../src/sources/github-notifications';
 
 const review = {
   id: '1', unread: true, reason: 'review_requested', updated_at: '2026-12-20T08:00:00Z',
@@ -41,5 +41,29 @@ describe('GitHub Notifications source', () => {
     ]);
     await expect(readOnlyFetch(fetch)('https://api.github.com/notifications', { method: 'PUT' })).rejects.toThrow('only allows GET');
     expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('finds review requests beyond the first page without following the header URL', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(Response.json([
+        { ...review, id: 'mention', reason: 'mention' },
+        { ...review, id: 'subscribed', reason: 'subscribed' },
+      ], { headers: { Link: '<https://other.example.test/next>; rel="next"' } }))
+      .mockResolvedValueOnce(Response.json([review]));
+    const ctx: SourceContext = { fetch, getAccessToken: async () => 'fixture', now: new Date(), timeZone: 'UTC', locale: 'en' };
+    expect(await collectGithubNotifications(ctx, true)).toMatchObject([{ id: review.id }]);
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      'https://api.github.com/notifications?all=false&per_page=50',
+      'https://api.github.com/notifications?all=false&per_page=50&page=2',
+    ]);
+  });
+
+  it('stops after five pages of unrelated notifications', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json([{ ...review, reason: 'subscribed' }], {
+      headers: { Link: '<https://api.github.com/notifications>; rel="next"' },
+    }));
+    const ctx: SourceContext = { fetch, getAccessToken: async () => 'fixture', now: new Date(), timeZone: 'UTC', locale: 'en' };
+    expect(await collectGithubNotifications(ctx)).toEqual([]);
+    expect(fetch).toHaveBeenCalledTimes(5);
   });
 });
