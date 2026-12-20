@@ -244,3 +244,5 @@
   .top { flex-wrap: wrap; gap: 16px; }
   .page[data-layout='journal'] .brief-stream:not(:empty) { padding: 16px; }
 }
+.payment-details { display: block; margin-top: .2rem; }
+.mark-paid { margin-inline-start: .55rem; padding: 2px 8px; white-space: nowrap; }

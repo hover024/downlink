@@ -37,7 +37,7 @@ export type SettingField =
   | { key: string; label: string; type: 'text' | 'url' | 'password'; placeholder?: string; help?: string; required?: boolean }
   | { key: string; label: string; type: 'number'; min?: number; max?: number; step?: number; help?: string }
   | { key: string; label: string; type: 'select'; options: { value: string; label: string }[]; help?: string }
-  | { key: string; label: string; type: 'account'; provider: Account['provider']; help?: string }
+  | { key: string; label: string; type: 'account'; provider: Account['provider'] | readonly Account['provider'][]; help?: string }
   | { key: string; label: string; type: 'textarea'; placeholder?: string; help?: string };
 
 export type SourceConfig = Record<string, string | number | undefined>;
@@ -78,7 +78,7 @@ export interface Source<C extends SourceConfig = SourceConfig> {
   /** Sensible default; the user can override it per source instance. */
   defaultPrivacy: PrivacyMode;
   /** Origins this source needs at runtime, for optional host permissions. */
-  requiredOrigins?: (config: C) => string[];
+  requiredOrigins?: (config: C, accounts?: readonly Account[]) => string[];
   collect(config: C, ctx: SourceContext): Promise<BriefItem[]>;
 }
 

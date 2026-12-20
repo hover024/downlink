@@ -3,6 +3,7 @@ import { defineBackground } from 'wxt/utils/define-background';
 import { describeGeneration, nextRefresh, shouldCatchUp, type BriefGenerationFeedback } from '../core/brief-refresh';
 import { accountData } from '../core/data-permissions';
 import { modelHostPermission } from '../core/host-permissions';
+import { paymentItemKey, PAYMENTS_DUE_SOURCE_ID } from '../core/payment-items';
 import { runPipeline } from '../core/pipeline';
 import { nextBriefAt } from '../core/settings';
 import { handleGarminMessage, refreshGarmin } from '../fitness/garmin';
@@ -17,6 +18,7 @@ import {
 import { getGithubAccessToken, handleGithubMessage } from '../lib/oauth/github-account';
 import { GITHUB_ACCOUNT_ID, GITHUB_SOURCE_ID } from '../lib/oauth/github-config';
 import { checkGithubReviews } from '../lib/oauth/github-reviews';
+import { paidPaymentsRevision, paidPaymentsSnapshot, setPaymentPaid } from '../lib/payments/storage';
 import { readOnlyFetch } from '../lib/read-only-fetch';
 import { loadBrief, loadBriefRefresh, loadSettings, saveStatus } from '../lib/storage';
 import { providers } from '../providers';
@@ -76,12 +78,15 @@ async function runGeneration(revision: number): Promise<BriefGenerationFeedback>
   }
   await saveStatus({ running: true, startedAt: new Date().toISOString() });
   try {
+    const paid = settings.sources.some((source) => source.enabled && source.sourceId === PAYMENTS_DUE_SOURCE_ID)
+      ? await paidPaymentsSnapshot() : undefined;
     const { transientFailure, modelRequest, ...brief } = await runPipeline(settings, {
       sources,
       providers,
       fetch: readOnlyFetch((input, init) => fetch(input, init)),
+      includeItem: (item) => !paid?.keys.has(paymentItemKey(item) ?? ''),
       allowSource: async (sourceId, config) => {
-        const { data, origins } = sourcePermissions(sources[sourceId]!, config);
+        const { data, origins } = sourcePermissions(sources[sourceId]!, config, settings.accounts);
         await requireDataPermissions(data);
         await requireSiteAccess(origins);
       },
@@ -92,6 +97,9 @@ async function runGeneration(revision: number): Promise<BriefGenerationFeedback>
         await requireDataPermissions(modelData(settings, sources));
         await requireSiteAccess([modelHostPermission(settings.provider)]);
         if (revision !== getBriefRevision()) throw new Error('Settings changed before the model request.');
+        if (paid && sourceIds.includes(PAYMENTS_DUE_SOURCE_ID) && paid.revision !== paidPaymentsRevision()) {
+          throw new Error('Отметки оплаты изменились. Обновите сводку перед отправкой в модель.');
+        }
         if (sourceIds.includes(GITHUB_SOURCE_ID) && githubRevision !== getGithubRevision()) {
           throw new Error('GitHub changed before the model request.');
         }
@@ -162,6 +170,7 @@ export default defineBackground(() => {
           .then(() => dailyBackground(message.change)).then((background) => ({ background }));
         break;
       case 'check-reviews': job = checkGithubReviews(); break;
+      case 'set-payment-paid': job = setPaymentPaid(message.key, message.paid); break;
       case 'save-settings': job = savePreferences(message.settings).then(async (revision) => { await schedule(); return revision; }); break;
       case 'connect-microsoft':
         job = requireDataPermissions(accountData).then(() => connectMicrosoft(message.clientId, message.accountId));

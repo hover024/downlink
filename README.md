@@ -33,7 +33,7 @@ flowchart LR
     D -- full --> E[prompt]
     D -- redacted --> E
     D -- local --> G[raw list in UI]
-    E --> F[LLM: one call,<br/>structured output]
+    E --> F[LLM: bounded output,<br/>structured output]
     F --> H[validated BriefDocument]
     H --> I[brief tab]
     G --> I
@@ -42,7 +42,7 @@ flowchart LR
 1. A background script runs at the time you choose, and catches up if the machine was asleep. **Open the brief at this time** opens a Downlink tab when the browser is running. Use the toolbar icon to open it any time.
 2. Every enabled source returns normalized `BriefItem`s. A failing or slow source is reported, not fatal.
 3. Items are filtered by each source's privacy mode. `redacted` keeps only kind and times, so the model can say "3 meetings, first at 9:30" without seeing titles.
-4. When you allow model sharing, one LLM call returns a **structured** document (headline, sections and prioritized bullets). Downlink uses Claude's JSON Schema output and validates the result before rendering.
+4. When you allow model sharing, the model returns a **structured** document (headline, sections and prioritized bullets). Downlink uses Claude's JSON Schema output and validates the result before rendering.
 5. The Downlink tab renders the brief and links back to source items. It can show raw items with model sharing turned off.
 
 ## Sources
@@ -54,6 +54,7 @@ flowchart LR
 | Microsoft 365 Mail | Up to seven days of Inbox messages, short previews and total unread count | Unread only by default, with an all-messages option and adjustable lookback. |
 | Microsoft Teams chats | Unread one-to-one and group chat messages | Uses Graph's read timestamp. |
 | Gmail Inbox | Inbox messages from the last seven days, with an unread-only filter | macOS only, advanced: requires building a native helper (Xcode Command Line Tools). |
+| Ждёт оплаты | Amounts and due dates from matching Gmail or Microsoft 365 mail | Searches 45 days by default. Uses read-only access and keeps paid marks on the device. |
 | Google Calendar | Today's events from the primary calendar | macOS only, advanced: requires building a native helper (Xcode Command Line Tools). |
 | GitHub Notifications | Unread review requests, mentions and team mentions | [Connect GitHub using Device Flow](docs/setup-github.md). |
 | RSS / Atom feed | Recent headlines and short previews from public feeds | Add one source per feed using its final HTTPS URL. |
@@ -69,6 +70,18 @@ Gmail and Google Calendar are macOS only, advanced: requires building a native h
 The seven-day inbox window reserves part of each source’s message limit for mail older than 48 hours when available, so newer mail leaves room for earlier requests. Gmail includes read mail by default. In Outlook, choose **All inbox messages** to include read mail. The brief shows received dates and preserves the provider’s read status.
 
 For AI summaries of requests and deadlines in your mail, choose **Send to the model** for the inbox source. **Send times only** shares dates and times, and **Keep local** shows the messages directly in the brief.
+
+### Ждёт оплаты
+
+Under **Settings → + Integration → Ждёт оплаты**, choose a connected personal Gmail or Microsoft 365 account. The default search covers 45 days and reads up to 30 matching messages. Customize the lookback, message count, overdue grace period, or keywords in the source settings.
+
+Downlink reads amounts and dates from the message text. It can show attachment names from Gmail and the attachment flag from Outlook. It never requests attachment content or changes a mailbox. **Оплачено** hides the matching payment from this source in the brief, its linked bullets, and future requests to the model. A different amount or due date in the same thread can appear as a new payment. Use **Показать скрытые** to restore a position. Paid marks are kept locally for 120 days.
+
+With **Send to the model** and model sharing enabled, the model receives the subject, sender, detected payment details and short excerpts around the amount and due date. Use **Keep local** for the source list without model sharing. The separate Gmail and Outlook Inbox sources follow their own settings.
+
+Example for **About you**:
+
+> Добавляй раздел «Ждёт оплаты». Для каждой позиции укажи отправителя, сумму и срок, если они есть. Сначала покажи просроченные платежи и ближайшие сроки. Привязывай пункты к исходным письмам.
 
 ### Fitness cards
 

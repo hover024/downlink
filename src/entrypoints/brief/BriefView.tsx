@@ -4,6 +4,7 @@ import { FitnessPanel } from './FitnessPanel';
 import { useEffect, useState } from 'react';
 import type { BriefRefresh } from '../../core/brief-refresh';
 import { localDateKey } from '../../core/dates';
+import { paymentItemKey } from '../../core/payment-items';
 import type { Account, BriefItem, BriefResult } from '../../core/types';
 import { isDailyForecast } from '../../core/weather-forecast';
 import type { BackgroundResult } from '../../lib/daily-background';
@@ -28,6 +29,7 @@ interface Props {
   reviewError?: string;
   checkingReviews: boolean;
   onCheckReviews?: () => void;
+  onMarkPaid?: (item: BriefItem) => void;
   onToggleDemo: () => void;
   onRefresh: () => void;
   onOpenSettings: () => void;
@@ -45,11 +47,22 @@ function useClock() {
 const time = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 const receivedDate = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
 
-function RawItem({ item }: { item: BriefItem }) {
+function PaidButton({ item, onMarkPaid }: { item: BriefItem; onMarkPaid: (item: BriefItem) => void }) {
+  return <button className="mark-paid small" aria-label={`Оплачено: ${item.title}`} onClick={() => onMarkPaid(item)}>Оплачено</button>;
+}
+
+function RawItem({ item, onMarkPaid }: { item: BriefItem; onMarkPaid?: (item: BriefItem) => void }) {
   const when = item.start && !item.allDay && item.kind === 'event' ? time(item.start) : null;
-  const isMail = item.sourceId === 'gmail' || item.sourceId === 'm365-mail';
+  const isPayment = Boolean(paymentItemKey(item));
+  const isMail = item.sourceId === 'gmail' || item.sourceId === 'm365-mail' || isPayment;
   const received = isMail && item.start && Number.isFinite(Date.parse(item.start)) ? receivedDate.format(new Date(item.start)) : null;
   const left = typeof item.meta?.daysLeft === 'number' ? `${item.meta.daysLeft} d` : null;
+  const { amount, currency, dueDate, overdue, confidence } = item.meta ?? {};
+  const paymentDetails = [
+    typeof amount === 'number' ? `${amount.toLocaleString()} ${currency ?? ''}`.trim() : '',
+    typeof dueDate === 'string' ? `${overdue ? 'Просрочено с' : 'Оплатить до'} ${dueDate}` : '',
+    confidence === 'low' ? 'Сумма и срок не найдены' : '',
+  ].filter(Boolean).join(' · ');
   return (
     <li className="raw-item">
       <span className="raw-when">{when ?? received ?? left ?? '·'}</span>
@@ -62,7 +75,9 @@ function RawItem({ item }: { item: BriefItem }) {
           item.title
         )}
         {isMail && item.meta?.unread === true && <span className="unread-label small">Unread</span>}
+        {isPayment && paymentDetails && <strong className="payment-details small">{paymentDetails}</strong>}
         {item.detail && <span className="muted"> — {item.detail}</span>}
+        {onMarkPaid && isPayment && <PaidButton item={item} onMarkPaid={onMarkPaid} />}
       </span>
     </li>
   );
@@ -70,7 +85,7 @@ function RawItem({ item }: { item: BriefItem }) {
 
 export function BriefView({
   brief, demo, layout, onChangeLayout, dailyBackground, configured, running, reconnectAccounts, refreshError, refresh,
-  reviews, reviewError, checkingReviews, onCheckReviews, onToggleDemo, onRefresh, onOpenSettings,
+  reviews, reviewError, checkingReviews, onCheckReviews, onMarkPaid, onToggleDemo, onRefresh, onOpenSettings,
 }: Props) {
   const now = useClock();
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -111,7 +126,8 @@ export function BriefView({
   const forecasts = brief && Number.isFinite(Date.parse(brief.generatedAt)) && localDateKey(new Date(brief.generatedAt), zone) === day
     ? brief.items.filter(isDailyForecast) : [];
   const forecastIds = new Set(forecasts.map(({ id }) => id));
-  const rawGroups = (brief?.groups ?? []).filter((group) => !doc || group.privacy === 'local' || group.itemIds.length === 0)
+  const rawGroups = (brief?.groups ?? []).filter((group) => !doc || group.privacy === 'local' || group.itemIds.length === 0
+    || group.itemIds.some((id) => paymentItemKey(byId.get(id))))
     .flatMap((group) => {
       const itemIds = group.itemIds.filter((id) => !forecastIds.has(id));
       return itemIds.length || !group.itemIds.length ? [{ ...group, itemIds }] : [];
@@ -214,7 +230,7 @@ export function BriefView({
         <div className="brief-stream">
           {doc && (
             <article className="brief">
-              <h1 className="headline">{doc.headline}</h1>
+              {doc.headline && <h1 className="headline">{doc.headline}</h1>}
               <div className="sections">
                 {doc.sections.map((s, si) => (
                   <section key={si} className="card">
@@ -222,6 +238,8 @@ export function BriefView({
                     <ul>
                       {s.bullets.map((b, bi) => {
                         const link = b.itemIds?.map((id) => byId.get(id)?.url).find(Boolean);
+                        const payments = [...new Set(b.itemIds)].map((id) => byId.get(id))
+                          .filter((item): item is BriefItem => Boolean(paymentItemKey(item)));
                         return (
                           <li key={bi} className={`bullet ${b.priority}`}>
                             {link ? (
@@ -231,6 +249,7 @@ export function BriefView({
                             ) : (
                               b.text
                             )}
+                            {onMarkPaid && payments.map((item) => <PaidButton key={item.id} item={item} onMarkPaid={onMarkPaid} />)}
                           </li>
                         );
                       })}
@@ -253,7 +272,7 @@ export function BriefView({
                     <ul>
                       {g.itemIds.map((id) => {
                         const item = byId.get(id);
-                        return item ? <RawItem key={id} item={item} /> : null;
+                        return item ? <RawItem key={id} item={item} onMarkPaid={onMarkPaid} /> : null;
                       })}
                     </ul>
                   )}

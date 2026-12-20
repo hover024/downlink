@@ -8,6 +8,7 @@ export type Message =
   | { type: 'refresh' }
   | { type: 'daily-background'; change: boolean }
   | { type: 'check-reviews' }
+  | { type: 'set-payment-paid'; key: string; paid: boolean }
   | { type: 'save-settings'; settings: Omit<Settings, 'accounts' | 'oauth'> }
   | { type: 'connect-microsoft'; clientId: string; accountId?: string }
   | { type: 'connect-google'; accountId?: string }

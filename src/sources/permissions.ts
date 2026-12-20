@@ -1,11 +1,11 @@
 import type { DataType } from '../core/data-permissions';
 import type { Settings } from '../core/settings';
-import type { SourceConfig } from '../core/types';
+import type { Account, SourceConfig } from '../core/types';
 import type { SourceIntegration } from './integration';
 
-export function sourcePermissions<C extends SourceConfig>(source: SourceIntegration<C>, config: SourceConfig) {
+export function sourcePermissions<C extends SourceConfig>(source: SourceIntegration<C>, config: SourceConfig, accounts?: readonly Account[]) {
   return {
-    origins: source.requiredOrigins?.({ ...source.defaultConfig, ...config }) ?? [],
+    origins: source.requiredOrigins?.({ ...source.defaultConfig, ...config }, accounts) ?? [],
     data: source.dataPermissions.collect,
   };
 }

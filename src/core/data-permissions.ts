@@ -1,5 +1,6 @@
 export const optionalDataTypes = [
   'authenticationInfo',
+  'financialAndPaymentInfo',
   'locationInfo',
   'personalCommunications',
   'personallyIdentifyingInfo',

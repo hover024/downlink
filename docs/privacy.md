@@ -14,6 +14,7 @@ The extension stores its settings, latest brief and collected items, model key, 
 | Weather | Open-Meteo receives the configured latitude and longitude and the local time zone for the forecast. |
 | Microsoft 365 | Microsoft handles sign-in and token exchange. Downlink uses delegated read-only access for account identity, Calendar, Inbox and Teams chats. |
 | Google on macOS | The local helper handles read-only Google sign-in. Downlink uses Google APIs to read Inbox metadata and snippets from the last seven days and today's events from the primary calendar. |
+| Ждёт оплаты | If you add this source, Gmail or Microsoft 365 receives your configured payment search terms. Downlink reads matching message bodies, extracts payment fields on the device, and does not request attachments. With full model sharing, the sender, subject, payment fields and short excerpts can be sent to the chosen model. Paid marks and their display information stay in extension storage for up to 120 days. |
 | GitHub Notifications | GitHub handles device sign-in, token exchange and refresh. Downlink only reads unread notifications for review requests and mentions. This source is excluded from the model by default. |
 | RSS / Atom | Downlink requests the public feed URL you configure and reads recent headlines and summaries. The requests omit cookies and other browser credentials. |
 | Garmin Connect | Garmin receives your Personal API credential and authorized requests for workout, sleep and Body Battery data. The resulting fitness card is stored locally. |

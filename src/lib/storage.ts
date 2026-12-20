@@ -51,7 +51,7 @@ export async function saveStatus(status: RunStatus): Promise<void> {
 
 /** Subscribe to changes of one key; returns an unsubscribe function. */
 export function onKeyChange<T>(
-  key: 'settings' | 'brief' | 'briefRefresh' | 'githubReviews' | typeof GITHUB_CONNECTION_KEY | 'status' | 'oauthReconnect' | 'briefLayout',
+  key: 'settings' | 'brief' | 'briefRefresh' | 'githubReviews' | typeof GITHUB_CONNECTION_KEY | 'status' | 'oauthReconnect' | 'briefLayout' | 'paidPayments',
   cb: (value: T) => void,
 ): () => void {
   const listener = (changes: Record<string, { newValue?: unknown }>, area: string) => {
