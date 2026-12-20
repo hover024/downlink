@@ -5,12 +5,13 @@ import type { GarminCard } from '../../fitness/models';
 import type { BackgroundPhoto } from '../../lib/wikimedia-background';
 
 export const demoBackground: BackgroundPhoto = {
-  image: '/backgrounds/yosemite-demo.jpg',
-  title: 'Yosemite Valley from Tunnel View',
-  author: 'David Iliff',
-  fileUrl: 'https://commons.wikimedia.org/wiki/File:Tunnel_View_2,_Yosemite_Valley,_Yosemite_NP_-_Diliff.jpg',
-  license: 'CC BY-SA 3.0',
-  licenseUrl: 'https://creativecommons.org/licenses/by-sa/3.0/',
+  image: '/backgrounds/pukaki-demo.jpg',
+  place: 'New Zealand',
+  title: 'Lake Pukaki and Aoraki / Mount Cook',
+  author: 'Bernard Spragg. NZ',
+  fileUrl: 'https://commons.wikimedia.org/wiki/File:Lake_Pukaki_and_Mt_Cook.NZ_(15577767068).jpg',
+  license: 'CC0 1.0',
+  licenseUrl: 'https://creativecommons.org/publicdomain/zero/1.0/',
 };
 
 export function sampleGarmin(now: Date, zone: string): GarminCard {

@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { browser } from 'wxt/browser';
 import type { BriefRefresh } from '../../core/brief-refresh';
-import { paymentItemKey, withoutPaidItems } from '../../core/payment-items';
+import { briefLanguage } from '../../core/brief-language';
+import { PAYMENTS_DUE_SOURCE_ID, paymentItemKey, withoutPaidItems } from '../../core/payment-items';
 import { normalizeSettings, type Settings } from '../../core/settings';
 import type { BriefItem, BriefResult } from '../../core/types';
 import { send } from '../../lib/messages';
@@ -94,6 +95,10 @@ export function App() {
       brief={demo ?? (configured ? visibleBrief : null)}
       onMarkPaid={demo ? undefined : markPaid}
       demo={!!demo}
+      language={briefLanguage(settings?.language)}
+      garminLookback={settings?.garminLookbackDays}
+      paymentSources={new Set(settings?.sources.filter((source) => source.sourceId === PAYMENTS_DUE_SOURCE_ID)
+        .map(({ instanceId }) => instanceId))}
       layout={layout}
       onChangeLayout={(next) => {
         setLayout(next);

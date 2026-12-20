@@ -1,23 +1,29 @@
+import { backgroundTheme } from '../../core/background-theme';
 import { GARMIN_CARD, STRAVA_CARD } from '../../fitness/storage';
 import { useFitnessCard } from '../../fitness/use-card';
 import { FitnessPanel } from './FitnessPanel';
 import { useEffect, useMemo, useState } from 'react';
+import type { BriefLanguage } from '../../core/brief-language';
 import type { BriefRefresh } from '../../core/brief-refresh';
 import { localDateKey } from '../../core/dates';
-import { paymentItemKey } from '../../core/payment-items';
 import type { Account, BriefItem, BriefResult } from '../../core/types';
 import { isDailyForecast } from '../../core/weather-forecast';
 import type { BackgroundResult } from '../../lib/daily-background';
 import { send } from '../../lib/messages';
 import type { GithubReviews } from '../../lib/oauth/github-reviews';
+import { paymentPresentation } from './brief-items';
 import { briefClockFormat } from './clock-format';
 import { demoBackground, sampleGarmin } from './demo';
 import { BRIEF_LAYOUTS, normalizeBriefLayout, type BriefLayout } from './layout';
+import { MailList, PaymentsCard, SummaryBullet } from './SourceLists';
 import { WeatherPanel } from './WeatherPanel';
 
 interface Props {
   brief: BriefResult | null;
   demo: boolean;
+  language: BriefLanguage;
+  garminLookback?: number;
+  paymentSources: ReadonlySet<string>;
   layout: BriefLayout;
   onChangeLayout: (layout: BriefLayout) => void;
   dailyBackground: boolean;
@@ -47,28 +53,13 @@ function useClock() {
 }
 
 const time = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-const receivedDate = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
 
-function PaidButton({ item, onMarkPaid }: { item: BriefItem; onMarkPaid: (item: BriefItem) => void }) {
-  return <button className="mark-paid small" aria-label={`Оплачено: ${item.title}`} onClick={() => onMarkPaid(item)}>Оплачено</button>;
-}
-
-function RawItem({ item, onMarkPaid }: { item: BriefItem; onMarkPaid?: (item: BriefItem) => void }) {
+function RawItem({ item }: { item: BriefItem }) {
   const when = item.start && !item.allDay && item.kind === 'event' ? time(item.start) : null;
-  const isPayment = Boolean(paymentItemKey(item));
-  const isMail = item.sourceId === 'gmail' || item.sourceId === 'm365-mail' || isPayment;
-  const received = isMail && item.start && Number.isFinite(Date.parse(item.start)) ? receivedDate.format(new Date(item.start)) : null;
   const left = typeof item.meta?.daysLeft === 'number' ? `${item.meta.daysLeft} d` : null;
-  const { amount, currency, dueDate, overdue, confidence } = item.meta ?? {};
-  const pdfAvailable = typeof item.meta?.attachmentNames === 'string' && /\.pdf(?:,|$)/i.test(item.meta.attachmentNames);
-  const paymentDetails = [
-    typeof amount === 'number' ? `${amount.toLocaleString()} ${currency ?? ''}`.trim() : '',
-    typeof dueDate === 'string' ? `${overdue ? 'Просрочено с' : 'Оплатить до'} ${dueDate}` : '',
-    confidence === 'low' ? `Сумма и срок не найдены в тексте${pdfAvailable ? ' · Есть PDF' : ''}` : '',
-  ].filter(Boolean).join(' · ');
   return (
     <li className="raw-item">
-      <span className="raw-when">{when ?? received ?? left ?? '·'}</span>
+      <span className="raw-when">{when ?? left ?? '·'}</span>
       <span>
         {item.url ? (
           <a href={item.url} target="_blank" rel="noreferrer">
@@ -77,23 +68,22 @@ function RawItem({ item, onMarkPaid }: { item: BriefItem; onMarkPaid?: (item: Br
         ) : (
           item.title
         )}
-        {isMail && item.meta?.unread === true && <span className="unread-label small">Unread</span>}
-        {isPayment && paymentDetails && <strong className="payment-details small">{paymentDetails}</strong>}
         {item.detail && <span className="muted"> — {item.detail}</span>}
-        {onMarkPaid && isPayment && <PaidButton item={item} onMarkPaid={onMarkPaid} />}
       </span>
     </li>
   );
 }
 
 export function BriefView({
-  brief, demo, layout, onChangeLayout, dailyBackground, displayLocale, configured, running, reconnectAccounts, refreshError, refresh,
+  brief, demo, language, garminLookback, paymentSources, layout, onChangeLayout, dailyBackground, displayLocale,
+  configured, running, reconnectAccounts, refreshError, refresh,
   reviews, reviewError, checkingReviews, onCheckReviews, onMarkPaid, onToggleDemo, onRefresh, onOpenSettings,
 }: Props) {
   const now = useClock();
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const clock = useMemo(() => briefClockFormat(displayLocale, zone), [displayLocale, zone]);
   const day = localDateKey(now, zone);
+  const photoTheme = backgroundTheme(brief, day, zone);
   const garmin = useFitnessCard(GARMIN_CARD);
   const strava = useFitnessCard(STRAVA_CARD);
   const [background, setBackground] = useState<BackgroundResult>({});
@@ -108,7 +98,7 @@ export function BriefView({
       () => { if (active) setBackground({ error: 'Downlink could not load a background photo.' }); },
     );
     return () => { active = false; };
-  }, [day, dailyBackground, demo]);
+  }, [day, dailyBackground, demo, photoTheme]);
 
   const changePhoto = async () => {
     setChangingPhoto(true);
@@ -125,13 +115,15 @@ export function BriefView({
   const refreshFailed = !demo && Boolean(refresh?.errors.length);
   const usingLastBrief = refreshFailed && Boolean(brief?.groups.length) && brief?.generatedAt !== refresh?.attemptedAt;
   const byId = new Map((brief?.items ?? []).map((i) => [i.id, i]));
+  const payments = paymentPresentation(brief, paymentSources);
+  const showPayments = payments.groupIds.size > 0 || payments.items.length > 0;
 
   // Keep the outcome visible for successful sources that found nothing.
   const forecasts = brief && Number.isFinite(Date.parse(brief.generatedAt)) && localDateKey(new Date(brief.generatedAt), zone) === day
     ? brief.items.filter(isDailyForecast) : [];
   const forecastIds = new Set(forecasts.map(({ id }) => id));
-  const rawGroups = (brief?.groups ?? []).filter((group) => !doc || group.privacy === 'local' || group.itemIds.length === 0
-    || group.itemIds.some((id) => paymentItemKey(byId.get(id))))
+  const rawGroups = (brief?.groups ?? []).filter((group) => !payments.groupIds.has(group.instanceId)
+    && (!doc || group.privacy === 'local' || group.itemIds.length === 0))
     .flatMap((group) => {
       const itemIds = group.itemIds.filter((id) => !forecastIds.has(id));
       return itemIds.length || !group.itemIds.length ? [{ ...group, itemIds }] : [];
@@ -152,9 +144,11 @@ export function BriefView({
     </section>
   ) : null;
   const fitnessPanel = demo || garmin || strava
-    ? <FitnessPanel garmin={demo ? sampleGarmin(now, zone) : garmin} strava={demo ? undefined : strava} now={now} demo={demo} />
+    ? <FitnessPanel garmin={demo ? sampleGarmin(now, zone) : garmin} strava={demo ? undefined : strava}
+        now={now} zone={zone} language={language} lookback={garminLookback} demo={demo} />
     : null;
-  const showSidebar = layout === 'dashboard' && Boolean(weatherPanel || reviewPanel || fitnessPanel) && Boolean(doc || rawGroups.length);
+  const showSidebar = layout === 'dashboard' && Boolean(weatherPanel || reviewPanel || fitnessPanel)
+    && Boolean(doc || rawGroups.length || showPayments);
 
   return (
     <main className={photo ? 'page with-photo' : 'page'} data-layout={layout}>
@@ -238,27 +232,11 @@ export function BriefView({
             <article className="brief">
               {doc.headline && <h1 className="headline">{doc.headline}</h1>}
               <div className="sections">
-                {doc.sections.map((s, si) => (
+                {payments.sections.map((s, si) => (
                   <section key={si} className="card">
                     <h2>{s.title}</h2>
                     <ul>
-                      {s.bullets.map((b, bi) => {
-                        const link = b.itemIds?.map((id) => byId.get(id)?.url).find(Boolean);
-                        const payments = [...new Set(b.itemIds)].map((id) => byId.get(id))
-                          .filter((item): item is BriefItem => Boolean(paymentItemKey(item)));
-                        return (
-                          <li key={bi} className={`bullet ${b.priority}`}>
-                            {link ? (
-                              <a href={link} target="_blank" rel="noreferrer">
-                                {b.text}
-                              </a>
-                            ) : (
-                              b.text
-                            )}
-                            {onMarkPaid && payments.map((item) => <PaidButton key={item.id} item={item} onMarkPaid={onMarkPaid} />)}
-                          </li>
-                        );
-                      })}
+                      {s.bullets.map((bullet, index) => <SummaryBullet key={index} bullet={bullet} items={byId} />)}
                     </ul>
                   </section>
                 ))}
@@ -266,24 +244,27 @@ export function BriefView({
             </article>
           )}
 
-          {rawGroups.length > 0 && (
+          {(showPayments || rawGroups.length > 0) && (
             <div className="sections raw">
-              {rawGroups.map((g) => (
-                <section key={g.instanceId} className="card">
-                  <h2>
-                    {g.label}
-                    {g.privacy === 'local' && <span className="tag">local only</span>}
-                  </h2>
-                  {g.itemIds.length === 0 ? <p className="source-empty small muted">No matching items.</p> : (
-                    <ul>
-                      {g.itemIds.map((id) => {
-                        const item = byId.get(id);
-                        return item ? <RawItem key={id} item={item} onMarkPaid={onMarkPaid} /> : null;
-                      })}
-                    </ul>
-                  )}
-                </section>
-              ))}
+              {showPayments && (
+                <PaymentsCard items={payments.items} notes={payments.notes} local={payments.local} byId={byId}
+                  language={language} onMarkPaid={onMarkPaid} />
+              )}
+              {rawGroups.map((g) => {
+                const items = g.itemIds.flatMap((id) => byId.get(id) ?? []);
+                const mail = items.length > 0 && items.every(({ sourceId }) => sourceId === 'gmail' || sourceId === 'm365-mail');
+                return (
+                  <section key={g.instanceId} className={mail ? 'card mail-card' : 'card'}>
+                    <h2>
+                      {g.label}
+                      {g.privacy === 'local' && <span className="tag">local only</span>}
+                    </h2>
+                    {items.length === 0 ? <p className="source-empty small muted">No matching items.</p>
+                      : mail ? <MailList items={items} language={language} />
+                      : <ul>{items.map((item) => <RawItem key={item.id} item={item} />)}</ul>}
+                  </section>
+                );
+              })}
             </div>
           )}
 
@@ -318,6 +299,7 @@ export function BriefView({
       )}
       {photo && (
         <div className="photo-credit small muted">
+          {photo.place} {' · '}
           <a href={photo.fileUrl} target="_blank" rel="noreferrer">{photo.title}</a>
           {photo.author && <> · {photo.author}</>}
           {' · '}{photo.licenseUrl ? <a href={photo.licenseUrl} target="_blank" rel="noreferrer">{photo.license}</a> : photo.license}

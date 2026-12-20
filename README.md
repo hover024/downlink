@@ -102,7 +102,9 @@ To try the fitness UI without connecting an account, click **Try example data** 
 
 ### Daily background
 
-Turn on the daily background under **Settings → Brief** to download a different licensed photograph from Wikimedia Commons each day. Downlink chooses a general photo category from local weather, agenda or RSS activity. The photo lookup uses only that category or the date. **Change photo** chooses another image. The Downlink tab credits the photographer and links to the source file and license.
+Turn on the daily background under **Settings → Brief** to download a licensed photograph from Wikimedia Commons each day. The connected model can choose a broad photo theme in the same response as the brief, based on the weather or topics it already sees. Wikimedia receives only public category names. When there is no model suggestion, Downlink chooses a place and photograph at random.
+
+**Change photo** looks for a different photo in a different place. Downlink shows the place, credits the photographer, and links to the source file and license. The demo has its own bundled photograph so it also works offline.
 
 ## Run in development
 

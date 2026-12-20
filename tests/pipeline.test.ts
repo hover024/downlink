@@ -67,6 +67,37 @@ describe('runPipeline', () => {
     expect(res.errors).toEqual([]);
   });
 
+  it('gets the photo theme from the same privacy-filtered Claude response', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValueOnce(Response.json({
+      stop_reason: 'end_turn',
+      content: [{ type: 'text', text: JSON.stringify({ ...goodAnswer, photoTheme: 'city' }) }],
+    }));
+    const res = await runPipeline({
+      ...anthropicSettings(),
+      dailyBackground: true,
+      sources: [calendarInstance, { ...calendarInstance, instanceId: 'secret', label: 'Never share this calendar', privacy: 'local' }],
+    }, { sources: { cal: calendar }, providers: { anthropic: anthropicProvider }, fetch, now });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    const request = JSON.parse(fetch.mock.calls[0]?.[1]?.body as string);
+    expect(request.system).toContain('photoTheme');
+    expect(request.output_config.format.schema.properties.photoTheme.enum).toContain('city');
+    expect(request.messages[0].content).not.toContain('Never share this calendar');
+    expect(request.messages[0].content).not.toContain('secret:a');
+    expect(res.photoTheme).toBe('city');
+  });
+
+  it.each([
+    { enabled: true, suggestion: 'https://example.invalid/private', expected: undefined },
+    { enabled: false, suggestion: 'city', expected: undefined },
+  ])('ignores a theme when disabled or outside the public vocabulary', async ({ enabled, suggestion, expected }) => {
+    const provider = fakeProvider({ ...goodAnswer, photoTheme: suggestion });
+    const res = await runPipeline(settingsWith({ dailyBackground: enabled, sources: [calendarInstance] }),
+      { sources: { cal: calendar }, providers: { fake: provider }, fetch, now });
+    expect(res.photoTheme).toBe(expected);
+    expect(res.document?.headline).toBe(goodAnswer.headline);
+    expect('photoTheme' in provider.generate.mock.calls[0]![0].schema.properties).toBe(enabled);
+  });
+
   it('keeps going when one source fails', async () => {
     const res = await runPipeline(
       settingsWith({

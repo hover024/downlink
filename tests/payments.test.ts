@@ -49,6 +49,27 @@ describe('payment extraction', () => {
     expect(extract([mail('Kwota w zł\nDo zapłaty:\n-42,15')])[0]?.money).toBeUndefined();
   });
 
+  it('uses a footnoted amount due without borrowing the currency of a processor fee', () => {
+    const body = [
+      'Kwota faktury', '128,75', 'Kwota do zapłaty*', '109,50',
+      'Do kwoty przelewu doliczana jest opłata 2,49 zł na rzecz operatora płatności.',
+    ].join('\n');
+    expect(extract([mail(body)])[0]?.money).toEqual({ amount: 109.50 });
+  });
+
+  it('uses the invoice total if a separate payment fee is the only amount with currency', () => {
+    expect(extract([mail('Kwota faktury: 128,75. Opłata za obsługę płatności: 2,49 zł.')])[0]?.money).toEqual({ amount: 128.75 });
+    expect(extract([mail('Kwota faktury: 128,75PLN. Payment processing fee: 2.49 EUR.')])[0]?.money)
+      .toEqual({ amount: 128.75, currency: 'PLN' });
+  });
+
+  it('does not turn a separate processing fee into a bill or suppress a billed monthly fee', () => {
+    expect(extract([mail('Do kwoty przelewu doliczana jest opłata 2,49 zł na rzecz operatora płatności.')])[0]?.money).toBeUndefined();
+    expect(extract([mail('Payment processing fee of 2.49 EUR.')])[0]?.money).toBeUndefined();
+    expect(extract([mail('2.49 EUR payment processing fee.')])[0]?.money).toBeUndefined();
+    expect(extract([mail('Monthly membership fee: 128.75 EUR.')])[0]?.money).toEqual({ amount: 128.75, currency: 'EUR' });
+  });
+
   it('uses the payment-date column of a flattened invoice table rather than the issue dates', () => {
     const body = [
       'Numer faktury', 'Data wystawienia', 'Data płatności', 'Kwota należności [zł]',
@@ -220,6 +241,18 @@ describe('mail adapters', () => {
       })));
     const [payment] = await paymentsDueSource.collect(config(google), context(fetch, google));
     expect(payment?.meta).toMatchObject({ amount: 42, currency: 'EUR', dueDate: '2026-12-27' });
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('prefers a labeled invoice amount from the Gmail HTML alternative to an incidental plain-text charge', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(async (input) => String(input).includes('/messages?')
+      ? Response.json({ messages: [{ id: 'one' }] })
+      : Response.json(googleFixture('one', 42, {
+        body: 'Invoice available. A charge of 1.23 EUR can apply.',
+        alternateHtml: '<p>Invoice total</p><p>42 EUR</p><p>Payment processing fee: 1.23 EUR.</p>',
+      })));
+    const [payment] = await paymentsDueSource.collect(config(google), context(fetch, google));
+    expect(payment?.meta).toMatchObject({ amount: 42, currency: 'EUR' });
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 

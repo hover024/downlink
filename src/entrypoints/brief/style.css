@@ -125,7 +125,7 @@
 .raw-item { display: flex; gap: 12px; padding: 4px 0; font-size: 15px; }
 .raw-item > span:last-child { min-width: 0; overflow-wrap: anywhere; }
 .raw-when { flex: 0 0 48px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.unread-label { margin-inline-start: 8px; color: var(--accent); font-weight: 500; }
+.unread-label { color: var(--accent); font-weight: 500; }
 .source-empty { margin: 0; padding: 4px 0; }
 .review-card { margin-bottom: 16px; }
 
@@ -172,6 +172,7 @@
 .training-suggestion strong { display: block; margin-top: 2px; font-size: 18px; font-weight: 600; }
 .training-suggestion p { margin: 3px 0 0; }
 .fitness-meta { margin-top: 12px; }
+.fitness-history { display: grid; gap: 2px; margin-bottom: 8px; }
 .card .fitness-activities { display: grid; gap: 8px; margin-top: 12px; overflow-wrap: anywhere; }
 .fitness-error { color: var(--danger); }
 
@@ -221,7 +222,7 @@
     grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr);
     gap: 0 24px;
   }
-  .page > .fitness-panels .fitness-garmin:only-child > :is(.fitness-header, .fitness-meta, p) { grid-column: 1 / -1; }
+  .page > .fitness-panels .fitness-garmin:only-child > :is(.fitness-header, .fitness-meta, p, details) { grid-column: 1 / -1; }
   .page > .fitness-panels .fitness-garmin:only-child .training-suggestion {
     grid-area: 2 / 2 / 4 / 3;
     align-self: center;
@@ -244,5 +245,36 @@
   .top { flex-wrap: wrap; gap: 16px; }
   .page[data-layout='journal'] .brief-stream:not(:empty) { padding: 16px; }
 }
-.payment-details { display: block; margin-top: .2rem; }
-.mark-paid { margin-inline-start: .55rem; padding: 2px 8px; white-space: nowrap; }
+.mail-card, .payments-card { grid-column: 1 / -1; min-width: 0; }
+.source-list { min-width: 0; }
+.source-list-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 4px 16px;
+  border-bottom: 1px solid var(--line);
+  padding: 10px 0;
+}
+.source-list-row:first-child { padding-top: 2px; }
+.source-list-row:last-child { border-bottom: 0; padding-bottom: 2px; }
+.source-list-title {
+  display: block;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.source-list-date { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.mail-meta { display: flex; gap: 0 8px; }
+.mail-sender { overflow-wrap: anywhere; }
+.mail-meta .mail-sender { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mail-meta .unread-label { flex-shrink: 0; }
+.source-preview { margin-top: 4px; color: var(--muted); }
+.source-preview summary { cursor: pointer; width: fit-content; }
+.source-preview p { margin: 4px 0 0; max-width: 70ch; white-space: normal; overflow-wrap: anywhere; }
+.mail-more { margin-top: 10px; padding: 4px 10px; }
+.payment-details { display: block; margin-top: 3px; }
+.payment-details.overdue { color: var(--danger); }
+.payment-actions { display: grid; justify-items: end; gap: 4px; }
+.mark-paid { padding: 2px 8px; white-space: nowrap; }
+.payment-notes { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 8px; }

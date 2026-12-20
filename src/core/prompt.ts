@@ -1,3 +1,4 @@
+import { BACKGROUND_THEMES } from './background-theme';
 import { PAYMENTS_DUE_SOURCE_ID } from './payment-items';
 import type { BriefBullet, BriefDocument, BriefItem } from './types';
 import { HOURLY_FORECAST_KEY } from './weather-forecast';
@@ -59,6 +60,18 @@ export const BRIEF_SCHEMA = {
   },
 } as const;
 
+export const BRIEF_WITH_PHOTO_SCHEMA = {
+  ...BRIEF_SCHEMA,
+  properties: {
+    ...BRIEF_SCHEMA.properties,
+    photoTheme: {
+      type: 'string',
+      enum: BACKGROUND_THEMES,
+      description: 'Optional theme for a licensed background photograph, based on the weather or a salient topic in the brief.',
+    },
+  },
+} as const;
+
 export interface PromptInput {
   now: Date;
   timeZone: string;
@@ -67,7 +80,7 @@ export interface PromptInput {
   groups: { label: string; redacted: boolean; items: BriefItem[] }[];
 }
 
-export function buildSystemPrompt(language: string): string {
+export function buildSystemPrompt(language: string, pickPhoto = false): string {
   return [
     'You write a short morning brief for one person, shown in their browser.',
     `Write in the language with BCP 47 tag "${language}".`,
@@ -82,6 +95,9 @@ export function buildSystemPrompt(language: string): string {
     '- Items titled like "[event 2]" are redacted on purpose: refer to them by time only, never guess their content.',
     '- If nothing notable happened in a group, say so in one short bullet or leave the group out.',
     `- Reference up to ${MAX_BULLET_ITEM_IDS} input item ids per bullet in itemIds.`,
+    ...(pickPhoto ? [
+      `- For photoTheme, choose one of ${BACKGROUND_THEMES.join(', ')} based on the day's weather or a salient topic in the source data. For example, choose mist for fog or rain, snow for snowy conditions, and city for a day centered on appointments or urban events. Omit photoTheme if no theme fits. Only choose from the listed themes.`,
+    ] : []),
   ].join('\n');
 }
 
