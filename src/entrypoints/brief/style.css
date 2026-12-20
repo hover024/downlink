@@ -7,6 +7,7 @@
 .page.with-photo {
   isolation: isolate;
   color-scheme: dark;
+  --bg: #10191e;
   --surface: #182327ee;
   --text: #f5f4ed;
   --muted: #c3cfca;
@@ -43,7 +44,27 @@
 }
 .date { color: var(--muted); font-size: 15px; text-transform: capitalize; }
 .clock { font-size: 56px; font-weight: 300; letter-spacing: -0.02em; line-height: 1.1; font-variant-numeric: tabular-nums; }
-.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.layout-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  padding: 3px 8px 3px 12px;
+  font-size: 13px;
+}
+.layout-control > span { color: var(--muted); }
+.layout-control select {
+  background: transparent;
+  border: 0;
+  border-radius: 999px;
+  padding: 3px 4px;
+  width: auto;
+  font-weight: 600;
+}
+.layout-control option { background: var(--bg); color: var(--text); }
 .demo-label { color: var(--accent); margin: 0 0 12px; }
 
 .headline {
@@ -102,7 +123,9 @@
 .bullet.low { color: var(--muted); }
 
 .raw-item { display: flex; gap: 12px; padding: 4px 0; font-size: 15px; }
-.raw-when { min-width: 44px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.raw-item > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+.raw-when { flex: 0 0 48px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.unread-label { margin-inline-start: 8px; color: var(--accent); font-weight: 500; }
 .source-empty { margin: 0; padding: 4px 0; }
 .review-card { margin-bottom: 16px; }
 
@@ -152,20 +175,72 @@
 .card .fitness-activities { display: grid; gap: 8px; margin-top: 12px; overflow-wrap: anywhere; }
 .fitness-error { color: var(--danger); }
 
+.brief-stream, .brief-sidebar { min-width: 0; }
+.page[data-layout='journal'] { max-width: 840px; }
+.page[data-layout='journal'] .brief-stream:not(:empty) {
+  padding: 26px 28px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.page[data-layout='journal'] .headline {
+  font-size: clamp(26px, 5vw, 42px);
+  max-width: 18em;
+  margin-bottom: 26px;
+}
+.page[data-layout='journal'] .brief-stream .sections { grid-template-columns: minmax(0, 1fr); gap: 0; }
+.page[data-layout='journal'] .brief-stream .card {
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  padding: 15px 0;
+}
+.page[data-layout='journal'] .brief-stream .card:last-child { padding-bottom: 0; }
+.page[data-layout='journal'] .brief-stream .card h2 { margin: 0 0 6px; }
+.page[data-layout='journal'] .bullet { line-height: 1.65; }
+
+.page[data-layout='dashboard'] { max-width: 1152px; }
+.page[data-layout='dashboard'] .brief-stream .sections { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.page[data-layout='dashboard'] .brief-stream .card { padding: 14px 18px; }
+.page[data-layout='dashboard'] .headline { margin-bottom: 18px; }
+.brief-sidebar .fitness-panels { grid-template-columns: minmax(0, 1fr); margin-top: 0; }
+.brief-sidebar { margin-top: 24px; }
+
 @media (min-width: 720px) {
-  .fitness-garmin:only-child {
+  .page[data-layout='journal'] .brief-stream .card {
+    display: grid;
+    grid-template-columns: minmax(110px, 22%) minmax(0, 1fr);
+    gap: 16px;
+  }
+  .page[data-layout='journal'] .brief-stream .card h2 { align-self: start; padding-top: 5px; }
+  .page > .fitness-panels .fitness-garmin:only-child {
     grid-column: 1 / -1;
     display: grid;
     grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr);
     gap: 0 24px;
   }
-  .fitness-garmin:only-child .fitness-header,
-  .fitness-garmin:only-child .fitness-meta,
-  .fitness-garmin:only-child > p { grid-column: 1 / -1; }
-  .fitness-garmin:only-child .training-suggestion { grid-area: 2 / 2 / 4 / 3; align-self: center; margin: 12px 0 0; }
+  .page > .fitness-panels .fitness-garmin:only-child > :is(.fitness-header, .fitness-meta, p) { grid-column: 1 / -1; }
+  .page > .fitness-panels .fitness-garmin:only-child .training-suggestion {
+    grid-area: 2 / 2 / 4 / 3;
+    align-self: center;
+    margin: 12px 0 0;
+  }
+}
+
+@media (min-width: 900px) {
+  .brief-workspace.has-sidebar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(255px, 300px);
+    align-items: start;
+    gap: 24px;
+  }
+  .brief-sidebar { margin-top: 0; }
 }
 
 @media (max-width: 600px) {
   .page { padding: 24px 16px 48px; }
   .top { flex-wrap: wrap; gap: 16px; }
+  .page[data-layout='journal'] .brief-stream:not(:empty) { padding: 16px; }
 }

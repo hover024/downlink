@@ -10,6 +10,7 @@ import type { GithubReviews } from '../../lib/oauth/github-reviews';
 import { loadBrief, loadBriefRefresh, loadGithubReviews, loadReconnectAccounts, loadSettings, loadStatus, onKeyChange, type RunStatus } from '../../lib/storage';
 import { BriefView } from './BriefView';
 import { sampleBrief } from './demo';
+import { BRIEF_LAYOUT_KEY, loadBriefLayout, normalizeBriefLayout, saveBriefLayout, type BriefLayout } from './layout';
 
 export function App() {
   const [brief, setBrief] = useState<BriefResult | null>(null);
@@ -24,19 +25,23 @@ export function App() {
   const [reviews, setReviews] = useState<GithubReviews | null>(null);
   const [checkingReviews, setCheckingReviews] = useState(false);
   const [reviewError, setReviewError] = useState<string>();
+  const [layout, setLayout] = useState<BriefLayout>('cards');
   const githubEnabled = settings?.sources.some((source) => source.sourceId === GITHUB_SOURCE_ID && source.enabled) ?? false;
 
   useEffect(() => {
-    void Promise.all([loadBrief(), loadSettings(), loadStatus(), loadReconnectAccounts(), loadBriefRefresh()]).then(([b, s, st, ids, f]) => {
-      setBrief(b);
-      setSettings(s);
-      setStatus(st);
-      setReconnect(ids);
-      setRefresh(f);
-      setLoaded(true);
-    });
+    void Promise.all([loadBrief(), loadSettings(), loadStatus(), loadReconnectAccounts(), loadBriefRefresh(), loadBriefLayout()])
+      .then(([b, s, st, ids, f, selectedLayout]) => {
+        setBrief(b);
+        setSettings(s);
+        setStatus(st);
+        setReconnect(ids);
+        setRefresh(f);
+        setLayout(selectedLayout);
+        setLoaded(true);
+      });
     const offs = [
       onKeyChange<BriefResult>('brief', setBrief),
+      onKeyChange<BriefLayout>(BRIEF_LAYOUT_KEY, (value) => setLayout(normalizeBriefLayout(value))),
       onKeyChange<BriefRefresh | null>('briefRefresh', setRefresh),
       onKeyChange<GithubReviews | null>('githubReviews', setReviews),
       onKeyChange<RunStatus>('status', (v) => setStatus(v ?? { running: false })),
@@ -74,6 +79,11 @@ export function App() {
     <BriefView
       brief={demo ?? (configured ? brief : null)}
       demo={!!demo}
+      layout={layout}
+      onChangeLayout={(next) => {
+        setLayout(next);
+        void saveBriefLayout(next).catch(() => loadBriefLayout().then(setLayout));
+      }}
       dailyBackground={settings?.dailyBackground ?? false}
       configured={configured}
       running={status.running}

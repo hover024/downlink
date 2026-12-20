@@ -13,7 +13,7 @@ The extension stores its settings, latest brief and collected items, model key, 
 | Calendar via ICS | Downlink requests the feed URL you enter, which may contain a private token. Keep that URL private. |
 | Weather | Open-Meteo receives the configured latitude and longitude and the local time zone for the forecast. |
 | Microsoft 365 | Microsoft handles sign-in and token exchange. Downlink uses delegated read-only access for account identity, Calendar, Inbox and Teams chats. |
-| Google on macOS | The local helper handles read-only Google sign-in. Downlink uses Google APIs to read today's Inbox metadata and snippets and the primary calendar. |
+| Google on macOS | The local helper handles read-only Google sign-in. Downlink uses Google APIs to read Inbox metadata and snippets from the last seven days and today's events from the primary calendar. |
 | GitHub Notifications | GitHub handles device sign-in, token exchange and refresh. Downlink only reads unread notifications for review requests and mentions. This source is excluded from the model by default. |
 | RSS / Atom | Downlink requests the public feed URL you configure and reads recent headlines and summaries. The requests omit cookies and other browser credentials. |
 | Garmin Connect | Garmin receives your Personal API credential and authorized requests for workout, sleep and Body Battery data. The resulting fitness card is stored locally. |

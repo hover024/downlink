@@ -1,8 +1,8 @@
-import { localDayRange } from '../core/dates';
 import type { BriefItem } from '../core/types';
 import type { SourceIntegration } from './integration';
 import { GMAIL_ORIGIN } from '../lib/oauth/google-config';
 import { googleGet } from './google-api';
+import { mailWindow, selectWeeklyMail } from '../core/mail-window';
 
 interface GmailConfig {
   [key: string]: string | number | undefined;
@@ -40,14 +40,14 @@ export const gmailSource: SourceIntegration<GmailConfig> = {
   dataPermissions: { collect: [], modelWhenFull: ['personalCommunications'] },
   id: 'gmail',
   name: 'Gmail Inbox',
-  description: 'Messages received in your inbox today, read as metadata and previews.',
+  description: 'Inbox messages from the last seven days, with metadata and previews.',
   defaultPrivacy: 'redacted',
-  defaultConfig: { account: '', maxItems: 10, mode: 'today' },
+  defaultConfig: { account: '', maxItems: 10, mode: 'all' },
   settings: [
     { key: 'account', label: 'Account', type: 'account', provider: 'google' },
     { key: 'mode', label: 'Messages', type: 'select', options: [
-      { value: 'today', label: 'All inbox messages received today' },
-      { value: 'unread', label: 'Unread inbox messages received today' },
+      { value: 'all', label: 'All inbox messages' },
+      { value: 'unread', label: 'Unread inbox messages' },
     ] },
     { key: 'maxItems', label: 'Maximum messages', type: 'number', min: 1, max: 25, step: 1 },
   ],
@@ -57,19 +57,24 @@ export const gmailSource: SourceIntegration<GmailConfig> = {
     const max = typeof config.maxItems === 'number' && Number.isFinite(config.maxItems)
       ? Math.min(25, Math.max(1, Math.trunc(config.maxItems))) : 10;
     const labels = config.mode === 'unread' ? ['INBOX', 'UNREAD'] : ['INBOX'];
-    const { start } = localDayRange(ctx.now, ctx.timeZone);
+    const { start, split, end } = mailWindow(ctx.now);
 
-    const list = new URL(`${baseUrl}/messages`);
-    for (const label of labels) list.searchParams.append('labelIds', label);
-    list.searchParams.set('q', `after:${Math.floor(start / 1000) - 1}`);
-    list.searchParams.set('maxResults', String(max));
-    list.searchParams.set('fields', 'messages(id)');
-    const response = await request(list);
-    if (!response.ok) throw new Error(`Could not list today's Gmail messages (HTTP ${response.status}).`);
-    const page = await response.json() as { messages?: { id: string }[] };
-    const ids = [...new Set((page.messages ?? []).map(({ id }) => id))].slice(0, max);
+    async function listMessages(from: number, before: number) {
+      const list = new URL(`${baseUrl}/messages`);
+      for (const label of labels) list.searchParams.append('labelIds', label);
+      list.searchParams.set('q', `after:${Math.floor(from / 1000) - 1} before:${Math.ceil(before / 1000)}`);
+      list.searchParams.set('maxResults', String(max));
+      list.searchParams.set('fields', 'messages(id)');
+      const response = await request(list);
+      if (!response.ok) throw new Error(`Could not list Gmail messages (HTTP ${response.status}).`);
+      const page = await response.json() as { messages?: { id: string }[] };
+      return (page.messages ?? []).slice(0, max);
+    }
 
-    const metadata = await Promise.all(ids.map(async (id) => {
+    const [recent, earlier] = await Promise.all([listMessages(split, end), listMessages(start, split)]);
+    const selected = selectWeeklyMail(recent, earlier, max);
+
+    const metadata = await Promise.all(selected.map(async ({ id }) => {
       const url = new URL(`${baseUrl}/messages/${encodeURIComponent(id)}`);
       url.search = new URLSearchParams([
         ['format', 'metadata'], ['metadataHeaders', 'Subject'], ['metadataHeaders', 'From'],
@@ -82,8 +87,8 @@ export const gmailSource: SourceIntegration<GmailConfig> = {
     }));
     return metadata.flatMap((mail) => {
       const received = Number(mail?.internalDate);
-      return mail && received >= start && received <= ctx.now.getTime() && labels.every((label) => mail.labelIds?.includes(label))
+      return mail && received >= start && received < end && labels.every((label) => mail.labelIds?.includes(label))
         ? [item(mail)] : [];
-    });
+    }).sort((a, b) => (b.start ?? '').localeCompare(a.start ?? ''));
   },
 };

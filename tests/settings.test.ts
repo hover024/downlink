@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { defaultSettings, lastScheduledAt, nextBriefAt, normalizeSettings, updateModelDestination } from '../src/core/settings';
 import { modelDestination, webHostPermission } from '../src/core/host-permissions';
+import { normalizeBriefLayout } from '../src/entrypoints/brief/layout';
 
 describe('local brief schedule in Warsaw', () => {
   it('opens the brief on schedule by default and preserves an explicit opt-out', () => {
@@ -24,6 +25,21 @@ it('allows a port in the URL while requesting the common browser host pattern', 
   expect(webHostPermission('http://localhost:11434/v1')).toBe('http://localhost/*');
   expect(webHostPermission('https://models.example:8443/v1')).toBe('https://models.example/*');
   expect(() => webHostPermission('http://models.example/v1')).toThrow('Use HTTPS');
+});
+
+it('upgrades the default inbox lookback and keeps explicit mailbox choices', () => {
+  const normalize = (sourceId: string, config: Record<string, string | number>) =>
+    normalizeSettings({ sources: [{ sourceId, config }] }).sources[0]?.config;
+  expect(normalize('gmail', { mode: 'today' })).toEqual({ mode: 'all' });
+  expect(normalize('gmail', { mode: 'unread' })).toEqual({ mode: 'unread' });
+  expect(normalize('m365-mail', { onlyLastHours: 24 })).toEqual({ mode: 'unread', onlyLastHours: 168 });
+  expect(normalize('m365-mail', { onlyLastHours: 24, mode: 'all' })).toEqual({ mode: 'all', onlyLastHours: 24 });
+  expect(normalize('m365-mail', { onlyLastHours: 72 })).toEqual({ mode: 'unread', onlyLastHours: 72 });
+});
+
+it('keeps the existing Cards layout as the fallback', () => {
+  expect(['cards', 'journal', 'dashboard', 'older-value', undefined].map(normalizeBriefLayout))
+    .toEqual(['cards', 'journal', 'dashboard', 'cards', 'cards']);
 });
 
 it('keeps credentials and consent bound to the same API destination', () => {

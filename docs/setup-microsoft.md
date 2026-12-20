@@ -34,6 +34,10 @@ Entra SPA refresh tokens have a 24-hour lifetime from their original issuance. D
 
 Disconnect removes the locally stored tokens. To revoke consent for the application, use your Microsoft account or tenant's own app management.
 
+### Outlook Inbox
+
+Outlook Inbox uses a seven-day lookback by default. Set **Messages** to **All inbox messages** to include read mail. The source also exposes the inbox's total unread count and lets you adjust the lookback and message limit.
+
 ### Teams unread status
 
 Graph v1.0 documents `viewpoint.lastMessageReadDateTime` on [List chats](https://learn.microsoft.com/en-us/graph/api/chat-list?view=graph-rest-1.0). Downlink skips a chat when this timestamp is unavailable and reports an error if Graph shows messages but provides no read timestamps at all. It reads chat previews and at most five recent messages per selected unread chat. Teams channels are outside this integration.

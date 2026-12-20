@@ -1,4 +1,5 @@
 import { modelDestination } from './host-permissions';
+import { MAIL_LOOKBACK_HOURS } from './mail-window';
 import type { Account, ProviderConfig, SourceInstance } from './types';
 
 export type ProviderSettings = ProviderConfig;
@@ -62,13 +63,25 @@ export function normalizeSettings(raw: unknown): Settings {
     provider: bound ? provider : { ...provider, apiKey: '' },
     modelConsent: bound && s.modelConsent === true,
     modelBinding: bound ? destination : undefined,
-    sources: Array.isArray(s.sources) ? s.sources : [],
+    sources: Array.isArray(s.sources) ? s.sources.map(normalizeMailSettings) : [],
     accounts: Array.isArray(s.accounts) ? s.accounts : [],
     oauth: {
       microsoftClientId: s.oauth?.microsoftClientId,
       googleClientId: s.oauth?.googleClientId,
     },
   };
+}
+
+function normalizeMailSettings(source: SourceInstance): SourceInstance {
+  const config = source?.config;
+  if (source?.sourceId === 'gmail' && config?.mode === 'today') {
+    return { ...source, config: { ...config, mode: 'all' } };
+  }
+  if (source?.sourceId === 'm365-mail' && config && config.mode === undefined) {
+    const onlyLastHours = config.onlyLastHours === 24 ? MAIL_LOOKBACK_HOURS : config.onlyLastHours;
+    return { ...source, config: { ...config, mode: 'unread', onlyLastHours } };
+  }
+  return source;
 }
 
 export function updateModelDestination(settings: Settings, provider: ProviderSettings): Settings {
