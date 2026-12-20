@@ -42,7 +42,7 @@
   align-items: flex-start;
   margin-bottom: 40px;
 }
-.date { color: var(--muted); font-size: 15px; text-transform: capitalize; }
+.date { color: var(--muted); font-size: 15px; }
 .clock { font-size: 56px; font-weight: 300; letter-spacing: -0.02em; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .layout-control {
