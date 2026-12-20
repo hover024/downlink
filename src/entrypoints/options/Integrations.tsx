@@ -8,6 +8,8 @@ import { GOOGLE_ORIGINS } from '../../lib/oauth/google-config';
 import { validateMicrosoftClientId } from '../../lib/oauth/microsoft';
 import { MICROSOFT_ORIGINS } from '../../lib/oauth/microsoft-config';
 import { loadReconnectAccounts, onKeyChange } from '../../lib/storage';
+import { githubNotificationsSource } from '../../sources/github-notifications';
+import { GithubConnection } from './GithubConnection';
 import { getAccountServices, standaloneSources } from './integration-sources';
 
 interface Props {
@@ -20,9 +22,9 @@ interface Props {
   onAddGoogle: (accountId: string) => void;
 }
 
-type Step = 'catalogue' | 'microsoft' | 'sign-in' | 'gmail';
+type Step = 'catalogue' | 'microsoft' | 'sign-in' | 'gmail' | 'github';
 const TITLES: Record<Step, string> = {
-  catalogue: 'Add integration', microsoft: 'Microsoft 365', 'sign-in': 'Microsoft sign-in', gmail: 'Google',
+  catalogue: 'Add integration', microsoft: 'Microsoft 365', 'sign-in': 'Microsoft sign-in', gmail: 'Google', github: 'GitHub',
 };
 type Feedback = { text: string; error?: boolean };
 
@@ -188,7 +190,7 @@ export function Integrations({ dataPermissions, accounts, instances, clientId, o
       )}
       <Notice feedback={feedback} />
 
-      <dialog ref={dialog} className="integration-dialog" aria-labelledby={title} onCancel={(event) => {
+      <dialog ref={dialog} className="integration-dialog" aria-labelledby={title} onClose={() => setStep('catalogue')} onCancel={(event) => {
         if (pending) event.preventDefault();
       }}>
         <div className="integration-header">
@@ -209,6 +211,10 @@ export function Integrations({ dataPermissions, accounts, instances, clientId, o
               <span>{mac ? "Today's Gmail Inbox and Google Calendar" : 'Requires the macOS helper'}</span>
             </button>
             {!mac && <div className="small"><GmailSetupLink /></div>}
+            <button className="integration-option" onClick={() => setStep('github')}>
+              <strong>GitHub</strong>
+              <span>{githubNotificationsSource.description}</span>
+            </button>
             {standaloneSources.map((source) => (
               <button className="integration-option" key={source.id} onClick={() => {
                 onAddSource(source);
@@ -219,6 +225,18 @@ export function Integrations({ dataPermissions, accounts, instances, clientId, o
               </button>
             ))}
           </div>
+        )}
+
+        {step === 'github' && (
+          <GithubConnection
+            dataPermissions={dataPermissions}
+            added={instances.some((instance) => instance.sourceId === githubNotificationsSource.id)}
+            onAdd={() => {
+              onAddSource(githubNotificationsSource);
+              finish('GitHub Notifications added. Choose Save to enable it.');
+            }}
+            onBack={() => setStep('catalogue')}
+          />
         )}
 
         {step === 'gmail' && (

@@ -72,6 +72,8 @@
 
 .raw-item { display: flex; gap: 12px; padding: 4px 0; font-size: 15px; }
 .raw-when { min-width: 44px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.source-empty { margin: 0; padding: 4px 0; }
+.review-card { margin-bottom: 16px; }
 
 .tag {
   text-transform: none;

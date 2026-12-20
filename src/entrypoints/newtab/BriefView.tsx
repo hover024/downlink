@@ -2,7 +2,9 @@ import { GARMIN_CARD, STRAVA_CARD } from '../../fitness/storage';
 import { useFitnessCard } from '../../fitness/use-card';
 import { FitnessPanel } from './FitnessPanel';
 import { useEffect, useState } from 'react';
+import type { BriefRefresh } from '../../core/brief-refresh';
 import type { Account, BriefItem, BriefResult } from '../../core/types';
+import type { GithubReviews } from '../../lib/oauth/github-reviews';
 
 interface Props {
   brief: BriefResult | null;
@@ -11,6 +13,11 @@ interface Props {
   running: boolean;
   reconnectAccounts: Account[];
   refreshError?: string;
+  refresh: BriefRefresh | null;
+  reviews: GithubReviews | null;
+  reviewError?: string;
+  checkingReviews: boolean;
+  onCheckReviews?: () => void;
   onToggleDemo: () => void;
   onRefresh: () => void;
   onOpenSettings: () => void;
@@ -47,16 +54,21 @@ function RawItem({ item }: { item: BriefItem }) {
   );
 }
 
-export function BriefView({ brief, demo, configured, running, reconnectAccounts, refreshError, onToggleDemo, onRefresh, onOpenSettings }: Props) {
+export function BriefView({
+  brief, demo, configured, running, reconnectAccounts, refreshError, refresh,
+  reviews, reviewError, checkingReviews, onCheckReviews, onToggleDemo, onRefresh, onOpenSettings,
+}: Props) {
   const now = useClock();
   const garmin = useFitnessCard(GARMIN_CARD);
   const strava = useFitnessCard(STRAVA_CARD);
   const empty = !configured && !garmin && !strava;
   const doc = brief?.document ?? null;
+  const refreshFailed = !demo && Boolean(refresh?.errors.length);
+  const usingLastBrief = refreshFailed && Boolean(brief?.groups.length) && brief?.generatedAt !== refresh?.attemptedAt;
   const byId = new Map((brief?.items ?? []).map((i) => [i.id, i]));
 
-  // Groups shown raw: local-only sources always, everything when there's no AI summary.
-  const rawGroups = (brief?.groups ?? []).filter((g) => g.itemIds.length > 0 && (!doc || g.privacy === 'local'));
+  // Keep the outcome visible for successful sources that found nothing.
+  const rawGroups = (brief?.groups ?? []).filter((g) => !doc || g.privacy === 'local' || g.itemIds.length === 0);
 
   return (
     <main className="page">
@@ -72,6 +84,11 @@ export function BriefView({ brief, demo, configured, running, reconnectAccounts,
               {running ? 'Updating…' : 'Refresh'}
             </button>
           )}
+          {!demo && onCheckReviews && (
+            <button onClick={onCheckReviews} disabled={checkingReviews}>
+              {checkingReviews ? 'Checking reviews…' : 'Check for reviews'}
+            </button>
+          )}
           <button onClick={onOpenSettings}>Settings</button>
         </nav>
       </header>
@@ -85,6 +102,23 @@ export function BriefView({ brief, demo, configured, running, reconnectAccounts,
         </aside>
       )}
       {!demo && refreshError && <p className="problems small" role="alert">{refreshError}</p>}
+      {refreshFailed && (
+        <aside className="problems small" role="status">
+          <div>{usingLastBrief ? 'Showing the last successful brief. The latest refresh failed.' : 'The brief could not be refreshed.'}</div>
+          {refresh?.retryAt && <div>Downlink will retry at {time(new Date(refresh.retryAt).toISOString())}.</div>}
+          {usingLastBrief && refresh?.errors.map((error) => <div key={error.instanceId}>{error.label}: {error.message}</div>)}
+        </aside>
+      )}
+      {!demo && (reviews || reviewError) && (
+        <section className="card review-card" aria-label="GitHub review requests">
+          <h2>GitHub review requests <span className="tag">local only</span></h2>
+          {reviewError && <p className="problems small" role="alert">{reviewError}</p>}
+          {reviews?.items.length ? (
+            <ul>{reviews.items.map((item) => <RawItem key={item.id} item={item} />)}</ul>
+          ) : reviews && <p className="source-empty small muted">No unread review requests.</p>}
+          {reviews && <div className="small muted">Checked {time(reviews.checkedAt)}</div>}
+        </section>
+      )}
 
       {!demo && empty && (
         <section className="empty">
@@ -140,12 +174,14 @@ export function BriefView({ brief, demo, configured, running, reconnectAccounts,
                 {g.label}
                 {g.privacy === 'local' && <span className="tag">local only</span>}
               </h2>
-              <ul>
-                {g.itemIds.map((id) => {
-                  const item = byId.get(id);
-                  return item ? <RawItem key={id} item={item} /> : null;
-                })}
-              </ul>
+              {g.itemIds.length === 0 ? <p className="source-empty small muted">No matching items.</p> : (
+                <ul>
+                  {g.itemIds.map((id) => {
+                    const item = byId.get(id);
+                    return item ? <RawItem key={id} item={item} /> : null;
+                  })}
+                </ul>
+              )}
             </section>
           ))}
         </div>
@@ -166,7 +202,7 @@ export function BriefView({ brief, demo, configured, running, reconnectAccounts,
 
       {brief && !demo && (
         <footer className="meta small muted">
-          Updated {time(brief.generatedAt)}
+          {refreshFailed && !usingLastBrief ? 'Attempted' : 'Updated'} {time(brief.generatedAt)}
           {brief.model && <> · {brief.model}</>}
           {brief.usage && <> · {brief.usage.inputTokens + brief.usage.outputTokens} tokens</>}
         </footer>

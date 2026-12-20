@@ -1,3 +1,4 @@
+import { modelBaseUrl } from '../core/host-permissions';
 import type { LLMProvider } from '../core/types';
 
 const TOOL_NAME = 'write_brief';
@@ -16,7 +17,7 @@ export const anthropicProvider: LLMProvider = {
   defaultModel: 'claude-sonnet-5-5',
 
   async generate(req, config, fetchImpl) {
-    const base = (config.baseUrl || 'https://api.anthropic.com').replace(/\/+$/, '');
+    const base = modelBaseUrl(config);
     const structured = base === 'https://api.anthropic.com';
     const format = structured
       ? { output_config: { format: { type: 'json_schema', schema: req.schema } } }
@@ -32,8 +33,7 @@ export const anthropicProvider: LLMProvider = {
         'content-type': 'application/json',
         'x-api-key': config.apiKey,
         'anthropic-version': '2023-06-01',
-        // Required for calls straight from a browser context; the key never
-        // leaves the user's machine except to Anthropic.
+        // Required for direct browser calls to Anthropic.
         'anthropic-dangerous-direct-browser-access': 'true',
       },
       body: JSON.stringify({

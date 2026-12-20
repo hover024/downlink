@@ -1,9 +1,11 @@
+import { modelDestination } from './host-permissions';
 import type { Account, ProviderConfig, SourceInstance } from './types';
 
 export type ProviderSettings = ProviderConfig;
 
 export interface Settings {
   version: 1;
+  revision: number;
   /** Local time the brief is generated each day, `HH:MM`. */
   briefTime: string;
   /** Language of the brief, BCP 47 (`ru`, `en`, `pl`...). */
@@ -12,16 +14,20 @@ export interface Settings {
   persona: string;
   provider: ProviderSettings;
   modelConsent: boolean;
+  /** Destination confirmed when the model key or sharing selection was entered. */
+  modelBinding?: string;
   sources: SourceInstance[];
   accounts: Account[];
   oauth: { microsoftClientId?: string; googleClientId?: string };
 }
 
 export const DEFAULT_MODEL = 'claude-sonnet-5-5';
+export const SETTINGS_CONFLICT = 'Settings changed in another tab. Reload saved settings and try again.';
 
 export function defaultSettings(): Settings {
   return {
     version: 1,
+    revision: 0,
     briefTime: '07:30',
     language: 'en',
     persona: '',
@@ -38,13 +44,18 @@ export function normalizeSettings(raw: unknown): Settings {
   const base = defaultSettings();
   if (!raw || typeof raw !== 'object') return base;
   const s = raw as Partial<Settings>;
+  const provider = { ...base.provider, ...(s.provider ?? {}) };
+  const destination = modelDestination(provider);
+  const bound = Boolean(destination && s.modelBinding === destination);
   return {
     version: 1,
+    revision: typeof s.revision === 'number' && Number.isSafeInteger(s.revision) && s.revision >= 0 ? s.revision : 0,
     briefTime: s.briefTime ?? base.briefTime,
     language: s.language ?? base.language,
     persona: s.persona ?? base.persona,
-    provider: { ...base.provider, ...(s.provider ?? {}) },
-    modelConsent: s.modelConsent === true,
+    provider: bound ? provider : { ...provider, apiKey: '' },
+    modelConsent: bound && s.modelConsent === true,
+    modelBinding: bound ? destination : undefined,
     sources: Array.isArray(s.sources) ? s.sources : [],
     accounts: Array.isArray(s.accounts) ? s.accounts : [],
     oauth: {
@@ -52,6 +63,11 @@ export function normalizeSettings(raw: unknown): Settings {
       googleClientId: s.oauth?.googleClientId,
     },
   };
+}
+
+export function updateModelDestination(settings: Settings, provider: ProviderSettings): Settings {
+  if (modelDestination(settings.provider) === modelDestination(provider)) return { ...settings, provider };
+  return { ...settings, provider: { ...provider, apiKey: '' }, modelConsent: false, modelBinding: undefined };
 }
 
 const TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;

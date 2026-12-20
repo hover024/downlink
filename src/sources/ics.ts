@@ -1,6 +1,8 @@
 import ICAL from 'ical.js';
 import { webHostPermission } from '../core/host-permissions';
-import type { BriefItem, Source } from '../core/types';
+import { accountData } from '../core/data-permissions';
+import type { BriefItem } from '../core/types';
+import type { SourceIntegration } from './integration';
 
 export interface IcsConfig {
   [key: string]: string | number | undefined;
@@ -87,7 +89,8 @@ export function eventsInRange(icsText: string, from: Date, to: Date): BriefItem[
   return items.sort((a, b) => (a.start ?? '').localeCompare(b.start ?? ''));
 }
 
-export const icsSource: Source<IcsConfig> = {
+export const icsSource: SourceIntegration<IcsConfig> = {
+  dataPermissions: { collect: accountData, modelWhenFull: ['personalCommunications'] },
   id: 'ics',
   name: 'Calendar (ICS link)',
   description:

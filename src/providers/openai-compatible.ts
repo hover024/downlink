@@ -1,3 +1,4 @@
+import { modelBaseUrl } from '../core/host-permissions';
 import type { LLMProvider } from '../core/types';
 
 interface ChatResponse {
@@ -24,7 +25,7 @@ export const openAICompatibleProvider: LLMProvider = {
   keyOptional: true,
 
   async generate(req, config, fetchImpl) {
-    const base = (config.baseUrl || 'https://api.openai.com/v1').replace(/\/+$/, '');
+    const base = modelBaseUrl(config);
     const headers: Record<string, string> = { 'content-type': 'application/json' };
     if (config.apiKey) headers.authorization = `Bearer ${config.apiKey}`;
 
