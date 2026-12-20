@@ -1,5 +1,11 @@
 # Connect Google on macOS
 
+## Requirements
+
+- macOS with Firefox, Zen, or Chrome
+- Xcode Command Line Tools to build the native helper (`xcode-select --install`)
+- Node.js 22 or later for the install script
+
 Downlink connects one Google account per Mac. The native helper handles Google OAuth locally and keeps the Desktop app credential and refresh token in your login keychain. The extension uses short-lived access tokens to read today's messages in Gmail Inbox, including messages you've already read, and events from your primary Google Calendar. For mail it fetches metadata and an optional snippet. Select **Unread inbox messages received today** in Gmail Inbox settings to narrow the feed. Both Google sources default to **Send times only (redact titles)**.
 
 ## Set up the Google project
@@ -11,7 +17,7 @@ Downlink connects one Google account per Mac. The native helper handles Google O
 
 ## Install and connect
 
-Install the Xcode Command Line Tools and Node.js 22 or later. Run the following from the Downlink checkout, with the path to your Google JSON file outside the repository.
+Run the following from the Downlink checkout, with the path to your Google JSON file outside the repository.
 
 ```bash
 bash native/gmail/install.sh '/path/to/google-desktop-client.json'
@@ -22,3 +28,20 @@ The installer registers the helper for Zen and Firefox. To register Chrome on th
 After import, store your Google JSON securely or remove your downloaded copy. In Downlink use **Settings → + Integration → Google → Sign in with Google**. Confirm read-only access in the browser, return to Downlink, and click **Save** to enable the two sources. **Disconnect** removes the local refresh token. You can revoke the grant in your [Google Account connections](https://myaccount.google.com/connections).
 
 For an external Google app in **Testing**, Google expires the Gmail refresh token after seven days. Downlink marks the account **Needs reconnect** when Google rejects the expired grant. [Google OAuth token expiration](https://developers.google.com/identity/protocols/oauth2#expiration).
+
+## Uninstall
+
+Disconnect Google in Downlink first to clear the browser's saved account and source data. Quit any browsers using the helper, then run:
+
+```bash
+bash native/gmail/install.sh --uninstall
+```
+
+For manual removal, delete the following files if present:
+
+- `~/Library/Application Support/Downlink/gmail-helper`, `gmail-helper.next`, and `gmail.lock` in the same directory
+- Firefox: `~/Library/Application Support/Mozilla/NativeMessagingHosts/io.downlink.gmail.json`
+- Zen: `~/Library/Application Support/zen/NativeMessagingHosts/io.downlink.gmail.json`
+- Chrome: `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/io.downlink.gmail.json`
+
+In Keychain Access, remove the `account` and `desktop-client` entries for the `io.downlink.gmail` service. Uninstall clears the local credentials. To revoke access at Google, remove the app from [Google Account connections](https://myaccount.google.com/connections).

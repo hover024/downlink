@@ -36,9 +36,15 @@ async function request(action: 'connect' | 'token' | 'disconnect', accountId?: s
     });
     port.onDisconnect.addListener(() => {
       clearTimeout(timeout);
-      // Reading lastError also prevents the browser from logging a connection error.
-      void browser.runtime.lastError;
-      reject(new GmailHelperError('The Gmail helper is unavailable. Check that it is installed on this Mac.'));
+      // Firefox exposes the error on the port. Chromium uses runtime.lastError.
+      const chromeError = browser.runtime.lastError?.message;
+      const firefoxError = (port as typeof port & { error?: { message?: string } }).error?.message;
+      const connectionError = chromeError ?? firefoxError ?? '';
+      if (/native messaging host not found|no such native application/i.test(connectionError)) {
+        reject(new GmailHelperError('Helper not installed'));
+      } else {
+        reject(new GmailHelperError('The Gmail helper disconnected before replying. Check its installation and browser registration.'));
+      }
     });
     try { port.postMessage({ action, accountId }); } catch {
       clearTimeout(timeout);

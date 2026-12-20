@@ -4,8 +4,9 @@ import { GRAPH_ORIGIN, MICROSOFT_GRAPH_SCOPES, MICROSOFT_LOGIN_ORIGIN, MICROSOFT
 
 const GUID = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i;
 const SCOPE = MICROSOFT_SCOPES.join(' ');
-const ALLOWED_SCOPES = new Set(MICROSOFT_SCOPES.map((scope) => scope.toLowerCase()));
+const OIDC_SCOPES = new Set(['openid', 'profile', 'email', 'offline_access']);
 const GRAPH_SCOPES = MICROSOFT_GRAPH_SCOPES.map((scope) => scope.toLowerCase());
+const WRITABLE_SCOPE = /readwrite|write|send|manage|fullcontrol|delete/i;
 
 export interface MicrosoftTokens {
   accessToken: string;
@@ -78,10 +79,16 @@ async function exchange(tenant: string, fields: Record<string, string>): Promise
 }
 
 function readTokens(body: TokenResponse, previousRefreshToken?: string): MicrosoftTokens {
-  const scopes = new Set((body.scope ?? '').toLowerCase().split(/\s+/).filter(Boolean)
-    .map((scope) => scope.replace(`${GRAPH_ORIGIN}/`, '')));
-  if ([...scopes].some((scope) => !ALLOWED_SCOPES.has(scope))) {
-    throw new MicrosoftAuthError('Microsoft returned an unexpected permission. Downlink only accepts the configured read-only scopes.', true);
+  const scopes = new Set<string>();
+  const graphPrefix = `${GRAPH_ORIGIN}/`;
+  for (const rawScope of (body.scope ?? '').split(/\s+/).filter(Boolean)) {
+    const scope = rawScope.toLowerCase().startsWith(graphPrefix) ? rawScope.slice(graphPrefix.length) : rawScope;
+    const scopeName = scope.split('/').pop()!;
+    if (WRITABLE_SCOPE.test(scope) || scopeName.toLowerCase() === '.default') {
+      const label = /^[a-z0-9._-]{1,100}$/i.test(scopeName) ? ` "${scopeName}"` : '';
+      throw new MicrosoftAuthError(`Microsoft returned an unexpected permission${label}. Downlink only accepts read-only permissions.`, true);
+    }
+    scopes.add(scope.toLowerCase());
   }
   if (!GRAPH_SCOPES.every((scope) => scopes.has(scope))) {
     throw new MicrosoftAuthError('Reconnect and grant the requested read-only permissions. Tenant administrator approval may be required.', true);
@@ -89,6 +96,9 @@ function readTokens(body: TokenResponse, previousRefreshToken?: string): Microso
   if (!body.access_token || body.token_type?.toLowerCase() !== 'bearer' ||
       typeof body.expires_in !== 'number' || !Number.isFinite(body.expires_in) || body.expires_in <= 0) {
     throw new MicrosoftAuthError('Microsoft returned an invalid token response.');
+  }
+  if ([...scopes].some((scope) => !OIDC_SCOPES.has(scope) && !GRAPH_SCOPES.includes(scope))) {
+    console.warn('Microsoft returned an additional scope. Downlink only uses its configured read-only scopes.');
   }
   return {
     accessToken: body.access_token,

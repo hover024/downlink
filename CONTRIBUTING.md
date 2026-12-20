@@ -1,5 +1,7 @@
 # Contributing
 
+See [AGENTS.md](AGENTS.md) for branch, pull request, and data access rules.
+
 Use Node 22.13+ in the Node 22 line or Node 24 LTS. The bundled demo is available through **Try demo** on the new tab.
 
 ```bash
