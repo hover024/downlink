@@ -1,6 +1,7 @@
+import { readPhotoTheme, type BackgroundTheme } from './background-theme';
 import { OutputTruncatedError } from './output-truncated-error';
 import { applyPrivacy } from './privacy';
-import { BRIEF_SCHEMA, buildSystemPrompt, buildUserPrompt, parseBriefDocument } from './prompt';
+import { BRIEF_SCHEMA, BRIEF_WITH_PHOTO_SCHEMA, buildSystemPrompt, buildUserPrompt, parseBriefDocument } from './prompt';
 import { MAX_BRIEF_MAX_TOKENS, type Settings } from './settings';
 import type { BriefItem, BriefResult, LLMProvider, Source, SourceConfig, SourceContext, SourceError } from './types';
 
@@ -54,6 +55,7 @@ function withTimeout<T>(run: (signal: AbortSignal) => Promise<T>, ms: number, la
 export type ModelRequestState = 'skipped' | 'attempted' | 'responded';
 
 interface PipelineResult extends BriefResult {
+  photoTheme?: BackgroundTheme;
   transientFailure: boolean;
   modelRequest: ModelRequestState;
 }
@@ -151,9 +153,9 @@ export async function runPipeline(settings: Settings, deps: PipelineDeps): Promi
   }
   try {
     const request = {
-      system: buildSystemPrompt(settings.language),
+      system: buildSystemPrompt(settings.language, settings.dailyBackground),
       prompt: buildUserPrompt({ now, timeZone, language: settings.language, persona: settings.persona, groups: llmGroups }),
-      schema: BRIEF_SCHEMA,
+      schema: settings.dailyBackground ? BRIEF_WITH_PHOTO_SCHEMA : BRIEF_SCHEMA,
     };
     const fetchForModel: typeof fetch = async (input, init) => {
       result.modelRequest = 'attempted';
@@ -176,6 +178,10 @@ export async function runPipeline(settings: Settings, deps: PipelineDeps): Promi
       return generate(Math.min(settings.briefMaxTokens * 2, MAX_BRIEF_MAX_TOKENS), true);
     });
     result.document = parseBriefDocument(out.data);
+    if (settings.dailyBackground && out.data && typeof out.data === 'object' && 'photoTheme' in out.data) {
+      const photoTheme = readPhotoTheme(out.data.photoTheme);
+      if (photoTheme) result.photoTheme = photoTheme;
+    }
     for (const section of result.document.sections) {
       for (const bullet of section.bullets) {
         if (bullet.itemIds) bullet.itemIds = bullet.itemIds.flatMap((id) => promptIds.get(id) ?? []);

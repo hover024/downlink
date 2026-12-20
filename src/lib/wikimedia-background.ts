@@ -1,5 +1,6 @@
 import { DomUtils, parseDocument } from 'htmlparser2';
 import type { BackgroundTheme } from '../core/background-theme';
+import { PHOTO_PLACES, type PhotoPlace } from './background-places';
 
 export const COMMONS = 'https://commons.wikimedia.org';
 export const COMMONS_UPLOAD = 'https://upload.wikimedia.org';
@@ -8,14 +9,8 @@ export const BACKGROUND_ORIGINS = [`${COMMONS}/*`, `${COMMONS_UPLOAD}/*`, `${COM
 const MAX_IMAGE_BYTES = 2_500_000;
 const IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
-const CATEGORIES: Record<BackgroundTheme, string> = {
-  rain: 'Forests in fog',
-  agenda: 'Featured pictures of cityscapes',
-  news: 'Night cityscapes',
-  clear: 'Featured pictures of Yosemite National Park',
-};
-
 interface PhotoCredit {
+  place: string;
   title: string;
   author: string;
   fileUrl: string;
@@ -42,7 +37,6 @@ interface ImageInfo {
 
 interface CommonsResponse {
   error?: unknown;
-  expandtemplates?: { wikitext?: string };
   query?: { pages?: { title?: string; index?: number; imageinfo?: ImageInfo[] }[] };
 }
 
@@ -67,7 +61,7 @@ function atOrigin(value: string | undefined, origin: string, prefix: string): st
   }
 }
 
-function asPhoto(title: string, info: ImageInfo | undefined): RemotePhoto | undefined {
+function asPhoto(place: string, title: string, info: ImageInfo | undefined): RemotePhoto | undefined {
   if (!info || !IMAGE_TYPES.has(info.mime ?? '') || !info.width || !info.height
     || info.width < 1200 || info.width / info.height < 1.35) return;
   const imageUrl = atOrigin(info.thumburl, COMMONS_THUMBNAILS, '/wikipedia/commons/')
@@ -79,7 +73,7 @@ function asPhoto(title: string, info: ImageInfo | undefined): RemotePhoto | unde
   const cc = /^CC BY(?:-SA)? [\d.]+$/i.test(license) && licenseUrl?.includes('/licenses/');
   const publicDomain = /^(?:CC0|public domain|PD)(?:\b|$)/i.test(license);
   if (!imageUrl || !fileUrl || !(cc || publicDomain) || (cc && !author)) return;
-  return { title: title.replace(/^File:/, '').replace(/\.[a-z]+$/i, ''), author, fileUrl, imageUrl, license, licenseUrl };
+  return { place, title: title.replace(/^File:/, '').replace(/\.[a-z]+$/i, ''), author, fileUrl, imageUrl, license, licenseUrl };
 }
 
 async function query(fetchImpl: typeof fetch, params: Record<string, string>, signal: AbortSignal): Promise<CommonsResponse> {
@@ -95,43 +89,33 @@ async function query(fetchImpl: typeof fetch, params: Record<string, string>, si
   return body;
 }
 
-function photos(result: CommonsResponse): RemotePhoto[] {
+function photos(result: CommonsResponse, place: string): RemotePhoto[] {
   return (result.query?.pages ?? [])
     .sort((a, b) => (a.index ?? 0) - (b.index ?? 0) || (a.title ?? '').localeCompare(b.title ?? '', 'en'))
     .flatMap(({ title, imageinfo }) => {
-      const photo = title && asPhoto(title, imageinfo?.[0]);
+      const photo = title && asPhoto(place, title, imageinfo?.[0]);
       return photo ? [photo] : [];
     });
 }
 
-async function categoryPhotos(fetchImpl: typeof fetch, theme: BackgroundTheme, signal: AbortSignal) {
+async function categoryPhotos(fetchImpl: typeof fetch, place: PhotoPlace, signal: AbortSignal) {
   return photos(await query(fetchImpl, {
     action: 'query', generator: 'categorymembers', gcmnamespace: '6', gcmtype: 'file', gcmlimit: '16',
-    gcmtitle: `Category:${CATEGORIES[theme]}`, ...IMAGE_INFO,
-  }, signal));
+    gcmtitle: `Category:${place.category}`, ...IMAGE_INFO,
+  }, signal), place.name);
 }
 
-async function pictureOfTheDay(fetchImpl: typeof fetch, day: string, signal: AbortSignal) {
-  const result = await query(fetchImpl, { action: 'expandtemplates', text: `{{Potd/${day}}}`, prop: 'wikitext' }, signal);
-  const name = result.expandtemplates?.wikitext?.trim();
-  if (!name || name.length > 255 || /[{}<>|\n]/.test(name)) return [];
-  return photos(await query(fetchImpl, { action: 'query', titles: `File:${name}`, ...IMAGE_INFO }, signal));
+function rotate<T>(items: readonly T[]): T[] {
+  const offset = Math.floor(Math.random() * items.length);
+  return [...items.slice(offset), ...items.slice(0, offset)];
 }
 
-export async function findBackgroundPhoto(
-  fetchImpl: typeof fetch, day: string, theme: BackgroundTheme | undefined, recent: readonly string[],
-): Promise<BackgroundPhoto> {
-  const signal = AbortSignal.timeout(15_000);
-  const rotate = (candidates: RemotePhoto[]) => {
-    const offset = Math.floor(Date.parse(`${day}T00:00:00Z`) / 86_400_000) % (candidates.length || 1);
-    const ranked = [...candidates.slice(offset), ...candidates.slice(0, offset)];
-    return ranked.find(({ fileUrl }) => !recent.includes(fileUrl)) ?? ranked.find(({ fileUrl }) => fileUrl !== recent[0]);
-  };
-  const match = theme && rotate(await categoryPhotos(fetchImpl, theme, signal));
-  const photo = match || rotate(await pictureOfTheDay(fetchImpl, day, signal))
-    || (theme !== 'clear' && rotate(await categoryPhotos(fetchImpl, 'clear', signal)));
-  if (!photo) throw new Error('No new landscape photo is available today.');
+export interface PhotoHistory {
+  files: readonly string[];
+  places: readonly string[];
+}
 
+async function downloadPhoto(fetchImpl: typeof fetch, photo: RemotePhoto, signal: AbortSignal): Promise<BackgroundPhoto> {
   const response = await fetchImpl(photo.imageUrl, { credentials: 'omit', referrerPolicy: 'no-referrer', signal });
   const mime = response.headers.get('content-type')?.split(';')[0] ?? '';
   if (!response.ok || !IMAGE_TYPES.has(mime) || Number(response.headers.get('content-length')) > MAX_IMAGE_BYTES) {
@@ -145,4 +129,32 @@ export async function findBackgroundPhoto(
   }
   const { imageUrl: _imageUrl, ...credit } = photo;
   return { ...credit, image: `data:${mime};base64,${btoa(binary)}` };
+}
+
+export async function findBackgroundPhoto(
+  fetchImpl: typeof fetch, theme: BackgroundTheme | undefined, history: PhotoHistory,
+): Promise<BackgroundPhoto> {
+  const places = rotate(PHOTO_PLACES.filter(({ name }) => name !== history.places[0]));
+  const priority = (place: PhotoPlace) =>
+    Number(theme !== undefined && !place.themes.includes(theme)) * 2 + Number(history.places.includes(place.name));
+  places.sort((a, b) => priority(a) - priority(b));
+  const signal = AbortSignal.timeout(15_000);
+  let lastError: unknown;
+  for (const place of places.slice(0, 6)) {
+    try {
+      const photos = await categoryPhotos(fetchImpl, place, signal);
+      for (const photo of rotate(photos.filter(({ fileUrl }) => !history.files.includes(fileUrl))).slice(0, 2)) {
+        try {
+          return await downloadPhoto(fetchImpl, photo, signal);
+        } catch (error) {
+          if (signal.aborted) throw error;
+          lastError = error;
+        }
+      }
+    } catch (error) {
+      if (signal.aborted) throw error;
+      lastError = error;
+    }
+  }
+  throw lastError ?? new Error('No new background photo is available today.');
 }
