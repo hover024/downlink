@@ -1,3 +1,4 @@
+import { backgroundTheme } from '../../core/background-theme';
 import { GARMIN_CARD, STRAVA_CARD } from '../../fitness/storage';
 import { useFitnessCard } from '../../fitness/use-card';
 import { FitnessPanel } from './FitnessPanel';
@@ -91,6 +92,7 @@ export function BriefView({
   const now = useClock();
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const day = localDateKey(now, zone);
+  const photoTheme = backgroundTheme(brief, day, zone);
   const garmin = useFitnessCard(GARMIN_CARD);
   const strava = useFitnessCard(STRAVA_CARD);
   const [background, setBackground] = useState<BackgroundResult>({});
@@ -105,7 +107,7 @@ export function BriefView({
       () => { if (active) setBackground({ error: 'Downlink could not load a background photo.' }); },
     );
     return () => { active = false; };
-  }, [day, dailyBackground, demo]);
+  }, [day, dailyBackground, demo, photoTheme]);
 
   const changePhoto = async () => {
     setChangingPhoto(true);
@@ -313,6 +315,7 @@ export function BriefView({
       )}
       {photo && (
         <div className="photo-credit small muted">
+          {photo.place} {' · '}
           <a href={photo.fileUrl} target="_blank" rel="noreferrer">{photo.title}</a>
           {photo.author && <> · {photo.author}</>}
           {' · '}{photo.licenseUrl ? <a href={photo.licenseUrl} target="_blank" rel="noreferrer">{photo.license}</a> : photo.license}
