@@ -1,24 +1,21 @@
 import { useState } from 'react';
 import { sendGarmin } from '../../fitness/messages';
 import type { GarminCard, StravaCard, Workout } from '../../fitness/models';
+import { fitnessDuration, trainingSuggestion } from '../../fitness/training-suggestion';
 
 const shortDate = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 const km = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2, style: 'unit', unit: 'kilometer' });
 
-function duration(seconds: number): string {
-  const minutes = Math.round(seconds / 60);
-  const hours = Math.floor(minutes / 60);
-  return hours ? `${hours} h ${minutes % 60} min` : `${minutes} min`;
-}
-
 function workoutStats(workout: Workout): string {
   const date = shortDate.format(new Date(`${workout.date}T00:00:00Z`));
   const distance = workout.distanceKm !== undefined ? km.format(workout.distanceKm) : undefined;
-  const time = workout.durationSeconds !== undefined ? duration(workout.durationSeconds) : undefined;
+  const time = workout.durationSeconds !== undefined ? fitnessDuration(workout.durationSeconds) : undefined;
   return [date, distance, time].filter(Boolean).join(' · ');
 }
 
-export function FitnessPanel({ garmin, strava }: { garmin?: GarminCard; strava?: StravaCard }) {
+export function FitnessPanel({ garmin, strava, now, demo = false }: {
+  garmin?: GarminCard; strava?: StravaCard; now: Date; demo?: boolean;
+}) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   if (!garmin && !strava) return null;
@@ -36,24 +33,35 @@ export function FitnessPanel({ garmin, strava }: { garmin?: GarminCard; strava?:
   };
 
   const summary = garmin?.summary;
+  const suggestion = trainingSuggestion(summary, now, Intl.DateTimeFormat().resolvedOptions().timeZone);
   return (
     <div className="sections fitness-panels" aria-label="Local fitness data">
       {garmin && (
-        <section className="card">
+        <section className="card fitness-garmin">
           <div className="fitness-header">
             <h2>Garmin Connect</h2>
-            <button onClick={() => void refresh()} disabled={busy}>{busy ? 'Updating…' : 'Update Garmin'}</button>
+            {!demo && <button onClick={() => void refresh()} disabled={busy}>{busy ? 'Updating…' : 'Update Garmin'}</button>}
           </div>
           <dl className="fitness-metrics">
             <div>
               <dt>Sleep</dt>
-              <dd>{summary?.sleepSeconds !== undefined ? duration(summary.sleepSeconds) : '—'}</dd>
+              <dd>{summary?.sleepSeconds !== undefined ? fitnessDuration(summary.sleepSeconds) : '—'}</dd>
             </div>
             <div>
               <dt>Body Battery</dt>
               <dd>{summary?.bodyBattery !== undefined ? `${summary.bodyBattery} / 100` : '—'}</dd>
             </div>
           </dl>
+          <div className="training-suggestion">
+            <h3>Today’s training</h3>
+            {suggestion ? (
+              <>
+                <strong>{suggestion.focus}</strong>
+                <p>{suggestion.action}</p>
+                <p className="small muted">{suggestion.reasons.join(' · ')}</p>
+              </>
+            ) : <p className="small muted">Sync today’s sleep or Body Battery to see a suggestion.</p>}
+          </div>
           <div className="fitness-workout">
             <div className="small muted">Latest workout</div>
             {summary?.workout ? (

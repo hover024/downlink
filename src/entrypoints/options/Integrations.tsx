@@ -208,7 +208,7 @@ export function Integrations({ dataPermissions, accounts, instances, clientId, o
             </button>
             <button className="integration-option" onClick={() => setStep('gmail')} disabled={!mac}>
               <strong>Google</strong>
-              <span>{mac ? "Today's Gmail Inbox and Google Calendar" : 'Requires the macOS helper'}</span>
+              <span>{mac ? 'Gmail Inbox for the last seven days and today’s Google Calendar' : 'Requires the macOS helper'}</span>
             </button>
             {!mac && <div className="small"><GmailSetupLink /></div>}
             <button className="integration-option" onClick={() => setStep('github')}>
@@ -242,7 +242,7 @@ export function Integrations({ dataPermissions, accounts, instances, clientId, o
         {step === 'gmail' && (
           <>
             {gmail && <p>{gmail.label}</p>}
-            <p>Connect one account to read today's Gmail Inbox and primary Google Calendar. Requires the macOS helper.</p>
+            <p>Connect one account to read Gmail Inbox messages from the last seven days and today’s events from your primary Google Calendar. Requires the macOS helper.</p>
             <p className="small"><GmailSetupLink /></p>
             <div className="account-actions">
               {(!gmail || gmailNeedsReconnect) && (

@@ -13,10 +13,11 @@ The extension stores its settings, latest brief and collected items, model key, 
 | Calendar via ICS | Downlink requests the feed URL you enter, which may contain a private token. Keep that URL private. |
 | Weather | Open-Meteo receives the configured latitude and longitude and the local time zone for the forecast. |
 | Microsoft 365 | Microsoft handles sign-in and token exchange. Downlink uses delegated read-only access for account identity, Calendar, Inbox and Teams chats. |
-| Google on macOS | The local helper handles read-only Google sign-in. Downlink uses Google APIs to read today's Inbox metadata and snippets and the primary calendar. |
+| Google on macOS | The local helper handles read-only Google sign-in. Downlink uses Google APIs to read Inbox metadata and snippets from the last seven days and today's events from the primary calendar. |
 | GitHub Notifications | GitHub handles device sign-in, token exchange and refresh. Downlink only reads unread notifications for review requests and mentions. This source is excluded from the model by default. |
 | RSS / Atom | Downlink requests the public feed URL you configure and reads recent headlines and summaries. The requests omit cookies and other browser credentials. |
 | Garmin Connect | Garmin receives your Personal API credential and authorized requests for workout, sleep and Body Battery data. The resulting fitness card is stored locally. |
+| Daily background | If enabled, Wikimedia Commons receives anonymous photo requests for a generic topic or the picture of the day. The selected photograph, its credit and recent photo history are cached in the extension. |
 | Reminders and Strava export | Reminders stay on the device unless you allow them to be sent to a model. Imported Strava summaries stay on the device. Fitness cards are excluded from model requests. |
 | AI model | If you enable model sharing, your browser sends its request to the chosen API (Anthropic, an OpenAI-compatible endpoint or your local model). It contains your configured model, key if required, profile text, language, local time zone and the enabled source fields allowed below. The chosen provider's own terms and privacy policy apply. |
 

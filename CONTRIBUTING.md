@@ -2,7 +2,7 @@
 
 See [AGENTS.md](AGENTS.md) for branch, pull request, and data access rules.
 
-Use Node 22.13+ in the Node 22 line or Node 24 LTS. The bundled demo is available through **Try demo** on the new tab.
+Use Node 22.13+ in the Node 22 line or Node 24 LTS. Open the Downlink brief from the toolbar and click **Try demo** for the bundled demo.
 
 ```bash
 npm ci
@@ -24,7 +24,6 @@ export default defineWebExtConfig({
   binaries: { firefox: '/Applications/Zen.app/Contents/MacOS/zen' },
   firefoxProfile: join(homedir(), '.local/share/downlink-zen'),
   keepProfileChanges: true,
-  firefoxPref: { 'zen.urlbar.replace-newtab': false },
 });
 ```
 

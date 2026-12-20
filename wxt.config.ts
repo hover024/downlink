@@ -19,7 +19,7 @@ export default defineConfig({
       name: 'Downlink — AI Morning Brief',
       short_name: 'Downlink',
       description:
-        'Start your day with a new-tab brief from your calendar, inbox, weather and reminders. Try the demo without an account.',
+        'Start your day with a browser brief from your calendar, inbox, weather and reminders. Try the demo without an account.',
       icons: { 16: 'icons/16.png', 32: 'icons/32.png', 48: 'icons/48.png', 128: 'icons/128.png' },
       permissions: ['storage', 'alarms', 'identity'],
       ...(manifestVersion === 3

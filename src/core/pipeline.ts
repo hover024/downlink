@@ -50,7 +50,14 @@ function withTimeout<T>(run: (signal: AbortSignal) => Promise<T>, ms: number, la
  * Never throws for a failing source or model: errors are returned in the result
  * so the new tab can still show whatever did work.
  */
-export async function runPipeline(settings: Settings, deps: PipelineDeps): Promise<BriefResult & { transientFailure: boolean }> {
+export type ModelRequestState = 'skipped' | 'attempted' | 'responded';
+
+interface PipelineResult extends BriefResult {
+  transientFailure: boolean;
+  modelRequest: ModelRequestState;
+}
+
+export async function runPipeline(settings: Settings, deps: PipelineDeps): Promise<PipelineResult> {
   const now = deps.now ?? new Date();
   const timeZone = deps.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   const timeout = deps.sourceTimeoutMs ?? DEFAULT_SOURCE_TIMEOUT;
@@ -127,7 +134,9 @@ export async function runPipeline(settings: Settings, deps: PipelineDeps): Promi
   });
 
   const transientFailure = errors.length > 0 && groups.length === 0 && errors.every(({ instanceId }) => transient.has(instanceId));
-  const result: BriefResult & { transientFailure: boolean } = { generatedAt: now.toISOString(), document: null, items, groups, errors, transientFailure };
+  const result: PipelineResult = {
+    generatedAt: now.toISOString(), document: null, items, groups, errors, transientFailure, modelRequest: 'skipped',
+  };
   if (!settings.modelConsent || llmGroups.length === 0) return result;
 
   const provider = deps.providers[settings.provider.id];
@@ -145,12 +154,18 @@ export async function runPipeline(settings: Settings, deps: PipelineDeps): Promi
       prompt: buildUserPrompt({ now, timeZone, language: settings.language, persona: settings.persona, groups: llmGroups }),
       schema: BRIEF_SCHEMA,
     };
+    const fetchForModel: typeof fetch = async (input, init) => {
+      result.modelRequest = 'attempted';
+      const response = await deps.fetch(input, init);
+      result.modelRequest = 'responded';
+      return response;
+    };
     const sourceIds = llmGroups.map(({ sourceId }) => sourceId);
     const generate = async (maxTokens: number, retry = false) => {
       await deps.allowModel?.(sourceIds);
       if (retry) result.llmRetried = true;
       return withTimeout(
-        async (signal) => provider.generate({ ...request, maxTokens, signal }, settings.provider, deps.fetch),
+        async (signal) => provider.generate({ ...request, maxTokens, signal }, settings.provider, fetchForModel),
         deps.modelTimeoutMs ?? DEFAULT_MODEL_TIMEOUT,
         'AI model',
       );

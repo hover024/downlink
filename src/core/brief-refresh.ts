@@ -1,3 +1,4 @@
+import type { ModelRequestState } from './pipeline';
 import { isBriefStale, lastScheduledAt, nextBriefAt } from './settings';
 import type { BriefResult, SourceError } from './types';
 
@@ -10,6 +11,44 @@ export interface BriefRefresh {
   failures: number;
   retryAt?: number;
   errors: SourceError[];
+}
+
+export interface BriefGenerationFeedback {
+  message: string;
+  warning?: boolean;
+}
+
+export function describeGeneration(
+  brief: BriefResult,
+  model: { name: string; consent: boolean; request: ModelRequestState },
+): BriefGenerationFeedback {
+  const sourceError = brief.errors[0];
+  if (sourceError && !brief.groups.length) {
+    return {
+      message: `No request sent to ${model.name}. Could not read sources. ${sourceError.label}: ${sourceError.message}`,
+      warning: true,
+    };
+  }
+  if (brief.llmError) {
+    const status = {
+      skipped: `No request sent to ${model.name}.`,
+      attempted: `Tried to reach ${model.name}. No response received.`,
+      responded: `${model.name} replied, but the AI summary could not be generated.`,
+    }[model.request];
+    return { message: `${status} ${brief.llmError}`, warning: true };
+  }
+  let message: string;
+  if (brief.document) {
+    message = `${model.name} generated the brief.`;
+  } else {
+    const reason = !model.consent
+      ? 'Model sharing is off.'
+      : brief.items.length
+        ? 'Source privacy kept all collected items local.'
+        : 'The sources returned no items to summarize.';
+    message = `No request sent to ${model.name}. ${reason}`;
+  }
+  return sourceError ? { message: `${message} ${sourceError.label}: ${sourceError.message}`, warning: true } : { message };
 }
 
 function lastSuccessful(brief: BriefResult | null, refresh: BriefRefresh | null): string | undefined {

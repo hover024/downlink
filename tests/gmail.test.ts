@@ -24,7 +24,7 @@ describe('Gmail Inbox', () => {
       expect(url.origin).toBe('https://gmail.googleapis.com');
       if (url.pathname.endsWith('/messages')) {
         expect(url.searchParams.getAll('labelIds')).toEqual(['INBOX', 'UNREAD']);
-        expect(url.searchParams.get('q')).toBe(`after:${Date.parse('2026-04-03T22:00:00Z') / 1000 - 1}`);
+        expect(url.searchParams.get('q')).toMatch(new RegExp(`^after:(${Date.parse('2026-04-02T07:00:00Z') / 1000 - 1}|${Date.parse('2026-03-28T07:00:00Z') / 1000 - 1}) before:\\d+$`));
         expect(url.searchParams.get('maxResults')).toBe('3');
         return Response.json({ messages: [{ id: 'm1' }, { id: 'm2' }, { id: 'gone' }] });
       }
@@ -56,19 +56,28 @@ describe('Gmail Inbox', () => {
     expect(ctx.getAccessToken).toHaveBeenLastCalledWith(account.accountId, 'old');
   });
 
-  it('includes already read messages received today and excludes old mail', async () => {
+  it('leaves room for earlier read mail and excludes messages outside the last week', async () => {
     const ctx = context(vi.fn<typeof fetch>(async (input) => {
       const url = new URL(String(input));
+      const split = Date.parse('2026-04-02T07:00:00Z') / 1000;
       if (url.pathname.endsWith('/messages')) {
         expect(url.searchParams.getAll('labelIds')).toEqual(['INBOX']);
-        return Response.json({ messages: [{ id: 'read-today' }, { id: 'yesterday' }] });
+        return Response.json({ messages: url.searchParams.get('q')?.endsWith(`before:${split}`)
+          ? [{ id: 'earlier-read' }, { id: 'outside-window' }]
+          : [{ id: 'recent' }, { id: 'future' }] });
       }
       const id = url.pathname.split('/').pop();
-      return Response.json({ id, labelIds: ['INBOX'], internalDate: String(Date.parse(id === 'read-today'
-        ? '2026-04-03T22:00:00Z' : '2026-04-03T21:59:59Z')) });
+      const dates: Record<string, string> = {
+        recent: '2026-04-04T06:30:00Z', future: '2026-04-04T07:00:01Z',
+        'earlier-read': '2026-03-28T07:00:00Z', 'outside-window': '2026-03-28T06:59:59Z',
+      };
+      return Response.json({ id, labelIds: ['INBOX'], internalDate: String(Date.parse(dates[id ?? ''] ?? '')) });
     }));
-    const items = await gmailSource.collect({ ...config, mode: 'today' }, ctx);
-    expect(items).toEqual([expect.objectContaining({ id: 'read-today', meta: { unread: false } })]);
+    const items = await gmailSource.collect({ ...config, maxItems: 4, mode: 'today' }, ctx);
+    expect(items).toEqual([
+      expect.objectContaining({ id: 'recent', meta: { unread: false } }),
+      expect.objectContaining({ id: 'earlier-read', meta: { unread: false } }),
+    ]);
   });
 });
 

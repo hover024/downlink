@@ -20,7 +20,7 @@ npm run zip:firefox
 | `src/public/icons/128.png` | Store icon. |
 | `docs/demo.png` | 1280 × 800 store screenshot of the bundled demo with fictional data. |
 
-Test the actual New Tab command and the toolbar action in a clean browser profile. Check the first run with **Try demo**, exit it, and verify a local reminder works with model sharing off. In Zen, follow the [legacy New Tab setting](https://docs.zen-browser.app/user-manual/urlbar#enable-legacy-new-tab-mechanism) if the default command opens the search bar.
+In a clean browser profile, check that New Tab keeps the browser's default behavior and the toolbar action opens the brief. Check the first run with **Try demo**, exit it, and verify a local reminder works with model sharing off. Set an upcoming time in **Brief** and verify the scheduled tab opens.
 
 [Chrome package and upload](https://developer.chrome.com/docs/webstore/prepare) · [Chrome listing images](https://developer.chrome.com/docs/webstore/images) · [Firefox source submission](https://extensionworkshop.com/documentation/publish/source-code-submission/) · [Zen add-ons](https://docs.zen-browser.app/user-manual/extensions)
 
@@ -28,11 +28,11 @@ Test the actual New Tab command and the toolbar action in a clean browser profil
 
 **Name** — Downlink — AI Morning Brief
 
-**Single purpose** — Show a daily brief of the user's chosen sources on the browser's new tab.
+**Single purpose** — Show a daily brief of the user's chosen sources in a browser tab.
 
 **Description** — Start the day with your calendar, inbox, Teams messages, weather and reminders in one brief. Try the offline demo without keys or accounts. Choose what stays on your device and what the optional model can use. Microsoft 365 requires a work or school account and a Microsoft Entra app registration. Gmail and Google Calendar require the optional macOS helper and a Google Desktop OAuth client. Garmin Connect and Strava imports are optional fitness cards.
 
-**Reviewer notes** — Install, open a new tab and click **Try demo**. This mode uses only fictional data. To check collection without accounts or keys, add **Reminders & countdowns** or an **RSS / Atom feed** with a final public HTTPS URL and generate with model sharing off. OAuth and fitness setup are documented in the README and the provider setup guides. The native helper's source and manual install script are included in the AMO source archive.
+**Reviewer notes** — Install, click the Downlink toolbar icon and choose **Try demo**. This mode uses only fictional data. To check collection without accounts or keys, add **Reminders & countdowns** or an **RSS / Atom feed** with a final public HTTPS URL and generate with model sharing off. OAuth and fitness setup are documented in the README and the provider setup guides. The native helper's source and manual install script are included in the AMO source archive.
 
 **Privacy** — Use `https://github.com/hover024/downlink/blob/main/docs/privacy.md` once that URL is public. Declare authentication information, identifying information, communications and location where applicable to the enabled services. In Chrome's dashboard describe the Garmin fitness data read for local display and any user content sent to a configured model. Firefox declares the optional data types transmitted outside the browser, and a fresh install and demo require no data transmission. The models are selected by users and the Downlink maintainer receives no personal data. [Chrome privacy disclosures](https://developer.chrome.com/docs/webstore/cws-dashboard-privacy) · [Firefox data consent](https://extensionworkshop.com/documentation/develop/firefox-builtin-data-consent/).
 
@@ -44,7 +44,6 @@ Test the actual New Tab command and the toolbar action in a clean browser profil
 | Optional HTTPS host access | Request only the particular origins the user configures or connects. ICS and OpenAI-compatible servers may be hosted on user-chosen domains. |
 | Optional HTTP loopback | Support Ollama and other locally hosted OpenAI-compatible endpoints via `localhost` and `127.0.0.1`. |
 | Optional `nativeMessaging` | Talk to the user-installed Google OAuth helper on macOS only when connecting Google. |
-| New Tab override | Display the bundled brief UI and offline demo. The toolbar action provides another way to open the brief. |
 
 ## Submit and verify the signed builds
 

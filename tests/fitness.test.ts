@@ -42,7 +42,6 @@ function garminResponse(url: URL, issued = () => token(Date.now() / 1000 + 3600)
     case '/personalapitoken-service/personal-api/personal-api-key/token':
       return new Response(issued());
     case '/activitylist-service/activities/search/activities':
-      expect(params.get('limit')).toBe('1');
       return Response.json([workout]);
     case '/sleep-service/sleep/dailySleep':
       return Response.json({ sleepTimeSeconds: 25200, sleepScoreFeedback: 'Do not store other fields' });
@@ -77,6 +76,30 @@ describe('Garmin Connect Personal API', () => {
       });
     }
     expect(String(fetch.mock.calls[2]![0])).toContain(`date=${day}`);
+    expect(new URL(String(fetch.mock.calls[1]![0])).searchParams.get('limit')).toBe('1');
+  });
+
+  it('uses the bounded local-day window for sleep and aggregates workouts within it', async () => {
+    const now = new Date('2026-03-29T22:30:00Z');
+    const fetch = vi.fn<typeof globalThis.fetch>(async (input, init) => {
+      expect(init?.method).toBe('GET');
+      const url = new URL(String(input));
+      if (url.pathname.includes('activities/search')) {
+        expect(url.searchParams.get('limit')).toBe('42');
+        return Response.json([
+          { ...workout, startTimeLocal: '2026-03-30 00:01:00' },
+          { ...workout, activityId: 456, startTimeLocal: '2026-03-24 07:30:00', duration: 3600 },
+          { ...workout, activityId: 789, startTimeLocal: '2026-03-23 23:59:59', duration: 100 },
+        ]);
+      }
+      if (url.searchParams.get('date') === '2026-03-26') return new Response(null, { status: 503 });
+      return garminResponse(url);
+    });
+    const summary = await createGarminApi(fetch, () => now).collect({ accessToken: 'fixture', expiresAt: 0 }, 'Europe/Warsaw', 9);
+    const sleepDates = fetch.mock.calls.map(([url]) => new URL(String(url)).searchParams.get('date')).filter(Boolean);
+    expect(sleepDates).toEqual(['2026-03-30', '2026-03-29', '2026-03-28', '2026-03-27', '2026-03-26', '2026-03-25', '2026-03-24']);
+    expect(summary.history).toEqual({ days: 7, sleepSeconds: Array(6).fill(25200), workoutCount: 2, workoutSeconds: 5430.5 });
+    expect(summary.unavailable).toContain('Sleep history');
   });
 
   it('drops measurements with unknown descriptor indexes or from another day', () => {
@@ -129,7 +152,7 @@ describe('Garmin credential lifecycle', () => {
     rejectBearer = true;
     await Promise.all([refreshGarmin(), refreshGarmin()]);
     expect(exchanges).toBe(2);
-    expect(fetch).toHaveBeenCalledTimes(11);
+    expect(fetch).toHaveBeenCalledTimes(17);
     await disconnectGarmin();
     expect(fake.store).toEqual({});
   });
@@ -145,7 +168,7 @@ describe('Garmin credential lifecycle', () => {
     await connectGarmin('fixture-key', 'Venu 3');
     hold = new Promise((resolve) => { allow = resolve; });
     const pending = refreshGarmin();
-    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(7));
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(11));
     await disconnectGarmin();
     allow?.();
     await pending;

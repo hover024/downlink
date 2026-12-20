@@ -1,4 +1,5 @@
 import type { BriefBullet, BriefDocument, BriefItem } from './types';
+import { HOURLY_FORECAST_KEY } from './weather-forecast';
 
 const MAX_SECTIONS = 6;
 const MAX_BULLETS = 6;
@@ -67,10 +68,11 @@ export interface PromptInput {
 
 export function buildSystemPrompt(language: string): string {
   return [
-    'You write a short morning brief for one person, shown on their browser new tab page.',
+    'You write a short morning brief for one person, shown in their browser.',
     `Write in the language with BCP 47 tag "${language}".`,
     'Rules:',
     '- Lead with what needs action or attention today. Skip filler and greetings.',
+    '- Include older inbox requests or deadlines that still appear open. Read status alone does not establish whether an action is complete.',
     '- Be concrete: times in 24h local time, names, numbers. No speculation beyond the data.',
     '- Group related things into a few sections with short titles. Omit empty sections.',
     `- Use at most ${MAX_SECTIONS} sections and ${MAX_BULLETS} bullets per section. Each bullet is one short sentence. Combine or omit lower-priority details.`,
@@ -90,7 +92,10 @@ function formatItem(item: BriefItem): string {
   if (item.detail) parts.push(`detail=${JSON.stringify(item.detail.slice(0, 600))}`);
   if (item.url) parts.push(`url=${item.url}`);
   if (item.meta) {
-    for (const [k, v] of Object.entries(item.meta)) parts.push(`${k}=${JSON.stringify(v)}`);
+    for (const [k, v] of Object.entries(item.meta)) {
+      if (item.kind === 'weather' && k === HOURLY_FORECAST_KEY) continue;
+      parts.push(`${k}=${JSON.stringify(v)}`);
+    }
   }
   return `- ${parts.join(' | ')}`;
 }
