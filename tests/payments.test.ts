@@ -46,6 +46,7 @@ describe('payment extraction', () => {
     ['Amount due: $0.00. Total: $123.00. Due date: 2026-12-27', 'Invoice'],
     ['Balance due: $0.00. Refund: $15.00. Prior charge: $123.00.', 'Invoice'],
     ['Do zwrotu: 123,00 zł. Termin płatności: 27.12.2026r.', 'Faktura testowa'],
+    ['Faktura. Do zwrotu: 50,00 zł', 'Faktura testowa'],
     ['Zwrot środków zrealizowany. Faktura: 123,00 zł.', 'Faktura testowa'],
     ['Amount due: $15.00.', 'Refund for invoice 20'],
     ['Faktura VAT na 15 PLN.', 'Faktura korygująca'],

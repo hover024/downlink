@@ -187,9 +187,39 @@ export function parseBriefDocument(data: unknown): BriefDocument {
   };
 }
 
+const FILE_EXTENSIONS = new Set('js ts tsx jsx md json yml yaml py rs go sh css html sql txt pdf csv'.split(' '));
+const DOMAIN_ZONES = new Set(
+  ('com pl ru net org io eu de uk fr es it nl be ch at cz sk ua pt se no fi dk ie ca us au nz jp cn in br me cc tv '
+    + 'edu gov mil info biz app dev cloud online site shop xyz travel pro tech co ai ac md sh rs '
+    + 'рф укр xn--p1ai xn--j1amh example test invalid').split(' '),
+);
+const COMMON_COMPOUND_ZONES = new Set(['co.uk', 'org.uk', 'ac.uk', 'com.pl', 'com.au', 'com.br', 'co.nz', 'co.jp']);
+const DOMAIN_LABEL = String.raw`[\p{L}\p{N}](?:[\p{L}\p{N}-]{0,61}[\p{L}\p{N}])?`;
+const DOMAIN_HOST = String.raw`(?:${DOMAIN_LABEL}\.)+${DOMAIN_LABEL}`;
+const MODEL_ADDRESS = new RegExp([
+  String.raw`((?:https?://|(?<![\p{L}\p{N}._@-])www\.)[^\s<>"'\])}]+)`,
+  String.raw`(?<![\p{L}\p{N}._%+-])([\p{L}\p{N}._%+-]+)@${DOMAIN_HOST}(?![\p{L}\p{N}-])`,
+  String.raw`(?<![\p{L}\p{N}._@-])(${DOMAIN_HOST})(?![\p{L}\p{N}-])((?::\d+)?(?:[/?#][^\s<>"'\])}]*)?)`,
+].join('|'), 'giu');
+
+function trailingPunctuation(text: string): string {
+  return text.match(/[.,!?;:]+$/)?.[0] ?? '';
+}
+
 function stripModelLinks(text: string): string {
-  return text.replace(/(?:https?:\/\/|www\.)[^\s<>"'\])]+/giu, '')
-    .replace(/(?<![\p{L}\p{N}-])(?:[\p{L}\p{N}._%+-]+@)?(?:[\p{L}\p{N}](?:[\p{L}\p{N}-]*[\p{L}\p{N}])?\.)+(?:[a-z]{2}|com|net|org|edu|gov|mil|info|biz|app|dev|cloud|online|site|shop|xyz|travel|test|invalid|рф|укр)(?![\p{L}\p{N}-])(?:\/[^\s<>"'\])]+)?/giu, '')
+  return text.replace(MODEL_ADDRESS, (match: string, url?: string, localPart?: string, host?: string, tail = '') => {
+    if (url) return trailingPunctuation(url);
+    if (localPart) return localPart;
+    if (!host) return match;
+
+    const labels = host.split('.');
+    const zone = labels.at(-1)!.toLowerCase();
+    if (!DOMAIN_ZONES.has(zone) || (!tail && FILE_EXTENSIONS.has(zone))) return match;
+
+    // Preserve the name while removing the zone, subdomains and any URL path.
+    const compound = labels.length > 2 && COMMON_COMPOUND_ZONES.has(labels.slice(-2).join('.').toLowerCase());
+    return labels.at(compound ? -3 : -2)! + trailingPunctuation(tail);
+  })
     .replace(/[ \t]+([.,!?])/g, '$1')
     .replace(/[ \t]{2,}/g, ' ')
     .trim();
