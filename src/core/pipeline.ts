@@ -12,7 +12,7 @@ export interface PipelineDeps {
   getAccessToken?: SourceContext['getAccessToken'];
   allowSource?: (sourceId: string, config: SourceConfig) => Promise<void>;
   /** Browser-specific consent check immediately before a model request. */
-  allowModel?: () => Promise<void>;
+  allowModel?: (sourceIds: readonly string[]) => Promise<void>;
   /** Per-source timeout, so one slow feed can't hold the whole brief. */
   sourceTimeoutMs?: number;
   /** Max time to wait for the model before showing the collected items. */
@@ -22,13 +22,14 @@ export interface PipelineDeps {
 const DEFAULT_SOURCE_TIMEOUT = 15_000;
 // Surface the local brief before Chrome's worker gives up on a stalled fetch.
 const DEFAULT_MODEL_TIMEOUT = 25_000;
+class DeadlineError extends Error {}
 
 function withTimeout<T>(run: (signal: AbortSignal) => Promise<T>, ms: number, label: string): Promise<T> {
   const ctrl = new AbortController();
   return new Promise<T>((resolve, reject) => {
     const timer = setTimeout(() => {
       ctrl.abort();
-      reject(new Error(`${label} timed out after ${Math.round(ms / 1000)}s`));
+      reject(new DeadlineError(`${label} timed out after ${Math.round(ms / 1000)}s`));
     }, ms);
     run(ctrl.signal).then(
       (v) => {
@@ -48,11 +49,12 @@ function withTimeout<T>(run: (signal: AbortSignal) => Promise<T>, ms: number, la
  * Never throws for a failing source or model: errors are returned in the result
  * so the new tab can still show whatever did work.
  */
-export async function runPipeline(settings: Settings, deps: PipelineDeps): Promise<BriefResult> {
+export async function runPipeline(settings: Settings, deps: PipelineDeps): Promise<BriefResult & { transientFailure: boolean }> {
   const now = deps.now ?? new Date();
   const timeZone = deps.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   const timeout = deps.sourceTimeoutMs ?? DEFAULT_SOURCE_TIMEOUT;
   const instances = settings.sources.filter((s) => s.enabled);
+  const transient = new Set<string>();
 
   const settled = await Promise.allSettled(
     instances.map((inst) => {
@@ -63,8 +65,18 @@ export async function runPipeline(settings: Settings, deps: PipelineDeps): Promi
         async (signal) => {
           await deps.allowSource?.(inst.sourceId, config);
           signal.throwIfAborted();
+          const fetchForSource: typeof fetch = async (input, init) => {
+            try {
+              const response = await deps.fetch(input, init);
+              if (response.status === 429 || response.status >= 500) transient.add(inst.instanceId);
+              return response;
+            } catch (error) {
+              if (error instanceof TypeError) transient.add(inst.instanceId);
+              throw error;
+            }
+          };
           return source.collect(config, {
-            now, timeZone, locale: settings.language, fetch: deps.fetch, signal,
+            now, timeZone, locale: settings.language, fetch: fetchForSource, signal,
             accounts: settings.accounts, getAccessToken: deps.getAccessToken,
           });
         },
@@ -77,13 +89,14 @@ export async function runPipeline(settings: Settings, deps: PipelineDeps): Promi
   const items: BriefItem[] = [];
   const groups: BriefResult['groups'] = [];
   const errors: SourceError[] = [];
-  const llmGroups: { label: string; redacted: boolean; items: BriefItem[] }[] = [];
+  const llmGroups: { sourceId: string; label: string; redacted: boolean; items: BriefItem[] }[] = [];
   const promptIds = new Map<string, string>();
   let redactedCount = 0;
 
   settled.forEach((res, i) => {
     const inst = instances[i]!;
     if (res.status === 'rejected') {
+      if (res.reason instanceof DeadlineError) transient.add(inst.instanceId);
       errors.push({
         instanceId: inst.instanceId,
         label: inst.label,
@@ -109,10 +122,11 @@ export async function runPipeline(settings: Settings, deps: PipelineDeps): Promi
       promptIds.set(id, item.id);
       return { ...item, id };
     });
-    llmGroups.push({ label: redacted ? 'Redacted source' : inst.label, redacted, items: promptItems });
+    llmGroups.push({ sourceId: inst.sourceId, label: redacted ? 'Redacted source' : inst.label, redacted, items: promptItems });
   });
 
-  const result: BriefResult = { generatedAt: now.toISOString(), document: null, items, groups, errors };
+  const transientFailure = errors.length > 0 && groups.length === 0 && errors.every(({ instanceId }) => transient.has(instanceId));
+  const result: BriefResult & { transientFailure: boolean } = { generatedAt: now.toISOString(), document: null, items, groups, errors, transientFailure };
   if (!settings.modelConsent || llmGroups.length === 0) return result;
 
   const provider = deps.providers[settings.provider.id];
@@ -125,7 +139,7 @@ export async function runPipeline(settings: Settings, deps: PipelineDeps): Promi
     return result;
   }
   try {
-    await deps.allowModel?.();
+    await deps.allowModel?.(llmGroups.map(({ sourceId }) => sourceId));
     const out = await withTimeout(
       async (signal) => provider.generate({
         system: buildSystemPrompt(settings.language),

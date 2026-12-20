@@ -1,4 +1,5 @@
 import { browser } from 'wxt/browser';
+import type { BriefRefresh } from '../core/brief-refresh';
 import { normalizeSettings, type Settings } from '../core/settings';
 import type { BriefResult } from '../core/types';
 
@@ -27,6 +28,11 @@ export async function loadBrief(): Promise<BriefResult | null> {
   return (got[BRIEF_KEY] as BriefResult | undefined) ?? null;
 }
 
+export async function loadBriefRefresh(): Promise<BriefRefresh | null> {
+  const got = await browser.storage.local.get('briefRefresh');
+  return (got.briefRefresh as BriefRefresh | undefined) ?? null;
+}
+
 export async function loadStatus(): Promise<RunStatus> {
   const got = await browser.storage.local.get(STATUS_KEY);
   return (got[STATUS_KEY] as RunStatus | undefined) ?? { running: false };
@@ -37,7 +43,7 @@ export async function saveStatus(status: RunStatus): Promise<void> {
 }
 
 /** Subscribe to changes of one key; returns an unsubscribe function. */
-export function onKeyChange<T>(key: 'settings' | 'brief' | 'status' | 'oauthReconnect', cb: (value: T) => void): () => void {
+export function onKeyChange<T>(key: 'settings' | 'brief' | 'briefRefresh' | 'status' | 'oauthReconnect', cb: (value: T) => void): () => void {
   const listener = (changes: Record<string, { newValue?: unknown }>, area: string) => {
     if (area === 'local' && key in changes) cb(changes[key]!.newValue as T);
   };

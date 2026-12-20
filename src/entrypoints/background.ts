@@ -1,24 +1,27 @@
 import { browser } from 'wxt/browser';
 import { defineBackground } from 'wxt/utils/define-background';
+import { nextRefresh, shouldCatchUp } from '../core/brief-refresh';
 import { accountData } from '../core/data-permissions';
 import { modelHostPermission } from '../core/host-permissions';
 import { runPipeline } from '../core/pipeline';
-import { isBriefStale, nextBriefAt } from '../core/settings';
+import { nextBriefAt } from '../core/settings';
 import { handleGarminMessage, refreshGarmin } from '../fitness/garmin';
 import type { Message } from '../lib/messages';
 import { requireDataPermissions, requireSiteAccess } from '../lib/data-consent';
 import {
-  connectGoogle, connectMicrosoft, disconnectAccount, getAccessToken, getBriefRevision, saveBriefForRevision, savePreferences,
+  connectGoogle, connectMicrosoft, disconnectAccount, getAccessToken, getBriefRevision, getGithubRevision,
+  saveBriefForRevision, savePreferences,
 } from '../lib/oauth/accounts';
 import { getGithubAccessToken, handleGithubMessage } from '../lib/oauth/github-account';
-import { GITHUB_ACCOUNT_ID } from '../lib/oauth/github-config';
+import { GITHUB_ACCOUNT_ID, GITHUB_SOURCE_ID } from '../lib/oauth/github-config';
 import { readOnlyFetch } from '../lib/read-only-fetch';
-import { loadBrief, loadSettings, saveStatus } from '../lib/storage';
+import { loadBrief, loadBriefRefresh, loadSettings, saveStatus } from '../lib/storage';
 import { providers } from '../providers';
 import { sources } from '../sources';
 import { modelData, sourcePermissions } from '../sources/permissions';
 
 const ALARM = 'daily-brief';
+const RETRY_ALARM = 'brief-retry';
 let generation: { revision: number; result: Promise<void> } | undefined;
 
 async function schedule() {
@@ -39,11 +42,12 @@ function generate(): Promise<void> {
 }
 
 async function runGeneration(revision: number) {
-  const settings = await loadSettings();
+  const [settings, previous, previousRefresh] = await Promise.all([loadSettings(), loadBrief(), loadBriefRefresh()]);
+  const githubRevision = getGithubRevision();
   if (!settings.sources.some((source) => source.enabled)) return;
   await saveStatus({ running: true, startedAt: new Date().toISOString() });
   try {
-    const brief = await runPipeline(settings, {
+    const { transientFailure, ...brief } = await runPipeline(settings, {
       sources,
       providers,
       fetch: readOnlyFetch((input, init) => fetch(input, init)),
@@ -55,13 +59,18 @@ async function runGeneration(revision: number) {
       getAccessToken: (id, rejectedToken) => id === GITHUB_ACCOUNT_ID
         ? getGithubAccessToken(rejectedToken)
         : requireDataPermissions(accountData).then(() => getAccessToken(id, rejectedToken)),
-      allowModel: async () => {
+      allowModel: async (sourceIds) => {
         await requireDataPermissions(modelData(settings, sources));
         await requireSiteAccess([modelHostPermission(settings.provider)]);
         if (revision !== getBriefRevision()) throw new Error('Settings changed before the model request.');
+        if (sourceIds.includes(GITHUB_SOURCE_ID) && githubRevision !== getGithubRevision()) {
+          throw new Error('GitHub changed before the model request.');
+        }
       },
     });
-    await saveBriefForRevision(brief, revision);
+    const refresh = nextRefresh(brief, previous, previousRefresh, settings.briefTime, new Date(), transientFailure);
+    const keepLastBrief = transientFailure && Boolean(previous?.groups.length);
+    if (await saveBriefForRevision(brief, revision, { refresh, keepLastBrief, githubRevision })) await scheduleRetry();
   } finally {
     await saveStatus({ running: false });
   }
@@ -69,9 +78,22 @@ async function runGeneration(revision: number) {
 
 /** Catch up if the machine was asleep or the browser closed at brief time. */
 async function catchUp() {
-  const [settings, brief] = await Promise.all([loadSettings(), loadBrief()]);
-  if (settings.sources.some((s) => s.enabled) && isBriefStale(brief?.generatedAt, settings.briefTime, new Date())) {
+  const [settings, brief, refresh] = await Promise.all([loadSettings(), loadBrief(), loadBriefRefresh()]);
+  if (!settings.sources.some((s) => s.enabled)) {
+    await browser.alarms.clear(RETRY_ALARM);
+  } else if (shouldCatchUp(brief, refresh, settings.briefTime, new Date())) {
     await generate();
+  } else {
+    await scheduleRetry();
+  }
+}
+
+async function scheduleRetry() {
+  const refresh = await loadBriefRefresh();
+  if (refresh?.retryAt) {
+    await browser.alarms.create(RETRY_ALARM, { when: Math.max(refresh.retryAt, Date.now() + 1000) });
+  } else {
+    await browser.alarms.clear(RETRY_ALARM);
   }
 }
 
@@ -91,6 +113,7 @@ export default defineBackground(() => {
 
   browser.alarms.onAlarm.addListener(async (alarm) => {
     if (alarm.name === ALARM) await Promise.all([schedule(), catchUp(), refreshGarmin()]);
+    else if (alarm.name === RETRY_ALARM) await catchUp();
   });
   browser.runtime.onMessage.addListener(handleGarminMessage);
   browser.runtime.onMessage.addListener(handleGithubMessage);

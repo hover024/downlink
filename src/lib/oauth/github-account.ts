@@ -1,6 +1,6 @@
 import { browser } from 'wxt/browser';
 import { requireDataPermissions, requireSiteAccess } from '../data-consent';
-import { clearAccountBrief } from './accounts';
+import { clearAccountBrief, dropExpiredGithubBriefData } from './accounts';
 import { GITHUB_DATA, GITHUB_ORIGINS } from './github-config';
 import { beginDeviceCode, GithubDeviceError, pollDeviceCode, renewGithubToken, type DeviceCode, type GithubToken } from './github-device';
 import type { GithubConnectionStatus, GithubMessage } from './github-messages';
@@ -107,7 +107,7 @@ export function getGithubAccessToken(rejectedToken?: string): Promise<string> {
     } catch (error) {
       if (error instanceof GithubDeviceError && error.reconnect) {
         await browser.storage.local.set({ [CONNECTION]: { clientId: stored.clientId } satisfies Connection });
-        await clearAccountBrief();
+        await dropExpiredGithubBriefData();
       }
       throw error;
     }

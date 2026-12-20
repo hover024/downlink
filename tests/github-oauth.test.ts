@@ -18,7 +18,7 @@ vi.mock('wxt/browser', () => ({ browser: { storage: { local: fake.local, session
 vi.mock('../src/lib/data-consent', () => ({
   requireDataPermissions: vi.fn(async () => undefined), requireSiteAccess: vi.fn(async () => undefined),
 }));
-vi.mock('../src/lib/oauth/accounts', () => ({ clearAccountBrief: fake.clearBrief }));
+vi.mock('../src/lib/oauth/accounts', () => ({ clearAccountBrief: fake.clearBrief, dropExpiredGithubBriefData: fake.clearBrief }));
 
 const CLIENT = 'FixturePublicClientId';
 const CODE = {

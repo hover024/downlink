@@ -2,6 +2,7 @@ import { GARMIN_CARD, STRAVA_CARD } from '../../fitness/storage';
 import { useFitnessCard } from '../../fitness/use-card';
 import { FitnessPanel } from './FitnessPanel';
 import { useEffect, useState } from 'react';
+import type { BriefRefresh } from '../../core/brief-refresh';
 import type { Account, BriefItem, BriefResult } from '../../core/types';
 
 interface Props {
@@ -11,6 +12,7 @@ interface Props {
   running: boolean;
   reconnectAccounts: Account[];
   refreshError?: string;
+  refresh: BriefRefresh | null;
   onToggleDemo: () => void;
   onRefresh: () => void;
   onOpenSettings: () => void;
@@ -47,12 +49,14 @@ function RawItem({ item }: { item: BriefItem }) {
   );
 }
 
-export function BriefView({ brief, demo, configured, running, reconnectAccounts, refreshError, onToggleDemo, onRefresh, onOpenSettings }: Props) {
+export function BriefView({ brief, demo, configured, running, reconnectAccounts, refreshError, refresh, onToggleDemo, onRefresh, onOpenSettings }: Props) {
   const now = useClock();
   const garmin = useFitnessCard(GARMIN_CARD);
   const strava = useFitnessCard(STRAVA_CARD);
   const empty = !configured && !garmin && !strava;
   const doc = brief?.document ?? null;
+  const refreshFailed = !demo && Boolean(refresh?.errors.length);
+  const usingLastBrief = refreshFailed && Boolean(brief?.groups.length) && brief?.generatedAt !== refresh?.attemptedAt;
   const byId = new Map((brief?.items ?? []).map((i) => [i.id, i]));
 
   // Keep the outcome visible for successful sources that found nothing.
@@ -85,6 +89,13 @@ export function BriefView({ brief, demo, configured, running, reconnectAccounts,
         </aside>
       )}
       {!demo && refreshError && <p className="problems small" role="alert">{refreshError}</p>}
+      {refreshFailed && (
+        <aside className="problems small" role="status">
+          <div>{usingLastBrief ? 'Showing the last successful brief. The latest refresh failed.' : 'The brief could not be refreshed.'}</div>
+          {refresh?.retryAt && <div>Downlink will retry at {time(new Date(refresh.retryAt).toISOString())}.</div>}
+          {usingLastBrief && refresh?.errors.map((error) => <div key={error.instanceId}>{error.label}: {error.message}</div>)}
+        </aside>
+      )}
 
       {!demo && empty && (
         <section className="empty">
@@ -168,7 +179,7 @@ export function BriefView({ brief, demo, configured, running, reconnectAccounts,
 
       {brief && !demo && (
         <footer className="meta small muted">
-          Updated {time(brief.generatedAt)}
+          {refreshFailed && !usingLastBrief ? 'Attempted' : 'Updated'} {time(brief.generatedAt)}
           {brief.model && <> · {brief.model}</>}
           {brief.usage && <> · {brief.usage.inputTokens + brief.usage.outputTokens} tokens</>}
         </footer>
