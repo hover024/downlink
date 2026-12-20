@@ -40,7 +40,7 @@ export const paymentsDueSource: SourceIntegration<PaymentConfig> = {
   name: 'Ждёт оплаты',
   description: 'Счета, сроки и напоминания об оплате из Gmail или Outlook.',
   requiresConnection: true,
-  defaultPrivacy: 'full',
+  defaultPrivacy: 'redacted',
   dataPermissions: { collect: [], modelWhenFull: ['personalCommunications', 'financialAndPaymentInfo'] },
   defaultConfig: defaults,
   settings: [

@@ -330,6 +330,9 @@ describe('mail adapters', () => {
 });
 
 describe('local payments', () => {
+  it('uses redacted privacy for newly added payment sources', () => {
+    expect(paymentsDueSource.defaultPrivacy).toBe('redacted');
+  });
   it('keeps the source out of bulk account setup and requests finance consent only for full model sharing', () => {
     const base = defaultSettings();
     const settings = { ...base, accounts: [google, microsoft] };

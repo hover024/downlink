@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { BriefLanguage } from '../../core/brief-language';
+import { httpsLink } from '../../core/https-link';
 import type { BriefBullet, BriefItem } from '../../core/types';
 import { mailText } from './brief-items';
 
@@ -15,10 +16,12 @@ const listCopy = {
 };
 
 export function SummaryBullet({ bullet, items }: { bullet: BriefBullet; items: ReadonlyMap<string, BriefItem> }) {
-  const link = bullet.itemIds?.map((id) => items.get(id)?.url).find(Boolean);
+  const link = bullet.itemIds?.length === 1 ? httpsLink(items.get(bullet.itemIds[0]!)?.url) : undefined;
   return (
     <li className={`bullet ${bullet.priority}`}>
-      {link ? <a href={link} target="_blank" rel="noreferrer">{bullet.text}</a> : bullet.text}
+      {link ? (
+        <><a href={link} target="_blank" rel="noreferrer">{bullet.text}</a> <span className="small muted">({new URL(link).hostname})</span></>
+      ) : bullet.text}
     </li>
   );
 }

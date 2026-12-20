@@ -1,9 +1,8 @@
 import { localDateKey } from '../core/dates';
 import { normalizeGarminLookback } from '../core/garmin-lookback';
+import { GARMIN_ORIGIN, GARMIN_TOKEN_PATH } from './garmin-config';
 import type { GarminSummary, Workout } from './models';
 
-const GARMIN_ORIGIN = 'https://personal.connectapi.garmin.com';
-const TOKEN_PATH = '/personalapitoken-service/personal-api/personal-api-key/token';
 export const GARMIN_PERMISSION = `${GARMIN_ORIGIN}/*`;
 export const GARMIN_TIMEOUT_MS = 8_000;
 
@@ -116,7 +115,7 @@ export function createGarminApi(fetchImpl: typeof fetch, now = () => new Date())
   }
 
   async function exchange(apiKey: string): Promise<GarminToken> {
-    const response = await request(new URL(TOKEN_PATH, GARMIN_ORIGIN), `ApiKey ${apiKey}`, 'POST');
+    const response = await request(new URL(GARMIN_TOKEN_PATH, GARMIN_ORIGIN), `ApiKey ${apiKey}`, 'POST');
     if (!response.ok) throw new GarminHttpError(response.status, true);
     const accessToken = (await response.text()).trim();
     const expiresAt = tokenExpiry(accessToken);

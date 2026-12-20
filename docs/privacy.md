@@ -8,19 +8,19 @@ The extension stores its settings, latest brief and collected items, model key, 
 
 ## Data sent to services you choose
 
-| Feature | Destination and data used |
-| --- | --- |
-| Calendar via ICS | Downlink requests the feed URL you enter, which may contain a private token. Keep that URL private. |
-| Weather | Open-Meteo receives the configured latitude and longitude and the local time zone for the forecast. |
-| Microsoft 365 | Microsoft handles sign-in and token exchange. Downlink uses delegated read-only access for account identity, Calendar, Inbox and Teams chats. |
-| Google on macOS | The local helper handles read-only Google sign-in. Downlink uses Google APIs to read Inbox metadata and snippets from the last seven days and today's events from the primary calendar. |
-| Ждёт оплаты | If you add this source, Gmail or Microsoft 365 receives your configured payment search terms. Downlink reads matching message bodies, extracts payment fields on the device, and does not request attachments. With full model sharing, the sender, subject, payment fields and short excerpts can be sent to the chosen model. Paid marks and their display information stay in extension storage for up to 120 days. |
-| GitHub Notifications | GitHub handles device sign-in, token exchange and refresh. Downlink only reads unread notifications for review requests and mentions. This source is excluded from the model by default. |
-| RSS / Atom | Downlink requests the public feed URL you configure and reads recent headlines and summaries. The requests omit cookies and other browser credentials. |
-| Garmin Connect | Garmin receives your Personal API credential and authorized requests for workout, sleep and Body Battery data. The resulting fitness card is stored locally. |
-| Daily background | If enabled, Wikimedia Commons receives anonymous photo requests for a generic topic or the picture of the day. The selected photograph, its credit and recent photo history are cached in the extension. |
-| Reminders and Strava export | Reminders stay on the device unless you allow them to be sent to a model. Imported Strava summaries stay on the device. Fitness cards are excluded from model requests. |
-| AI model | If you enable model sharing, your browser sends its request to the chosen API (Anthropic, an OpenAI-compatible endpoint or your local model). It contains your configured model, key if required, profile text, language, local time zone and the enabled source fields allowed below. The chosen provider's own terms and privacy policy apply. |
+| Source or feature | Data | Destination | Sharing default |
+| --- | --- | --- | --- |
+| Calendar via ICS | Configured private feed URL, events and available event links | Calendar feed host. Event details reach the chosen model if sharing is enabled. | Send to the model |
+| Weather | Configured coordinates, time zone and weather forecast | Open-Meteo gets the coordinates and time zone. The chosen model can receive the forecast. | Send to the model |
+| Microsoft Calendar, Inbox and Teams | Account identity, events, received mail fields and chat messages | Microsoft for delegated read-only access. The chosen model receives only event or message types and timing by default. | Send times only |
+| Gmail Inbox and Google Calendar on macOS | Gmail message metadata and short snippets from the last seven days, today's primary calendar events | Google APIs through read-only user authorization. The native helper handles OAuth locally. | Send times only |
+| Payments due | Search terms, matched messages, extracted sums and due dates; attachments are not downloaded | Gmail or Microsoft 365 for search and matched bodies. Full sharing can send the sender, subject, payment fields and short excerpts to the chosen model. Paid marks stay local for up to 120 days. | Send times only |
+| GitHub Notifications | Device authorization and review or mention notifications | GitHub API | Keep local |
+| RSS / Atom | Configured feed URLs, recent headlines and summaries | Public feed hosts without browser credentials. The chosen model can receive headlines and summaries. | Send to the model |
+| Reminders | User-entered reminder text and schedules | Stored on the device. The chosen model can receive reminder text and timing when model sharing is on. | Send to the model |
+| Garmin and Strava export | Garmin credentials, workouts, sleep and Body Battery, or imported workout summaries | Garmin receives the token exchange and data requests. Strava exports and fitness cards stay on the device. | Local fitness cards |
+| Daily background | A public photo category, credited photo and recent photo history | Wikimedia Commons receives anonymous photo requests for public categories. The chosen model can suggest a generic theme in the existing brief response; otherwise Downlink picks randomly. | Off until enabled |
+| AI model | Provider key if required, configured model, profile text, language, local time zone and permitted source fields | The chosen cloud API or local model endpoint | Off until enabled |
 
 For each source, choose **Send to the model** to share its collected data, **Send times only** to share item types, timing and temporary reference IDs, or **Keep local** to exclude that source from the model call. You can turn off model sharing for all sources from Settings. For cloud models, select sources and a provider whose policies allow processing that information for your brief.
 

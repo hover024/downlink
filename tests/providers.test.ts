@@ -78,6 +78,24 @@ describe('parsing', () => {
     expect(doc.sections).toEqual([{ title: 'A', bullets: [{ text: 'x', priority: 'normal' }] }]);
   });
 
+  it('removes model-generated URLs and bare domains while preserving ordinary text', () => {
+    const doc = parseBriefDocument({
+      headline: 'Review example.com before lunch.',
+      sections: [{
+        title: 'Calendar',
+        bullets: [
+          { text: 'Meet at 13:15. See https://example.com/a and www.other.pl.' },
+          { text: 'Use support@vendor.net and vendor.io today.' },
+          { text: 'https://example.com/only' },
+        ],
+      }],
+    });
+    expect(JSON.stringify(doc)).not.toMatch(/https?:|example\.com|www\.|vendor\./i);
+    expect(doc.headline).toBe('Review before lunch.');
+    expect(doc.sections[0]?.bullets).toHaveLength(2);
+    expect(doc.sections[0]?.bullets[0]?.text).toContain('Meet at 13:15.');
+  });
+
   it('enforces the size limits on responses from providers that ignore the schema', () => {
     const bullet = { text: 'я'.repeat(250), priority: 'normal', itemIds: ['a', 'b', 'c', 'd'] };
     const doc = parseBriefDocument({

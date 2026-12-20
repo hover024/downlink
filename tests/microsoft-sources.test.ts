@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { SourceContext } from '../src/core/types';
 import { readOnlyFetch } from '../src/lib/read-only-fetch';
+import { GARMIN_ORIGIN, GARMIN_TOKEN_PATH } from '../src/fitness/garmin-config';
 import { m365CalendarSource, mapCalendarEvents } from '../src/sources/m365-calendar';
 import { m365MailSource, mapMail } from '../src/sources/m365-mail';
 import { findUnreadChats, mapUnreadChatMessages, teamsChatsSource } from '../src/sources/teams-chats';
@@ -47,7 +48,8 @@ describe('read-only network guard', () => {
   it.each(['POST', 'PATCH', 'DELETE'])('blocks %s on Graph and Google API hosts', async (method) => {
     const fetch = vi.fn<typeof globalThis.fetch>();
     const guarded = readOnlyFetch(fetch);
-    for (const host of ['graph.microsoft.com', 'gmail.googleapis.com', 'www.googleapis.com']) {
+    for (const host of ['graph.microsoft.com.', 'GRAPH.microsoft.com', 'gmail.googleapis.com', 'www.googleapis.com',
+      'outlook.office.com', 'outlook.office365.com', 'api.github.com', 'commons.wikimedia.org', new URL(GARMIN_ORIGIN).hostname]) {
       const url = `https://${host}/example`;
       await expect(guarded(url, { method })).rejects.toThrow('only allows GET');
       await expect(guarded(new Request(url, { method }), { method: 'GET' })).rejects.toThrow('only allows GET');
@@ -55,13 +57,17 @@ describe('read-only network guard', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it('leaves token endpoint POSTs outside the API guard', async () => {
+  it('limits Garmin token exchange to its exact HTTPS endpoint and the POST method', async () => {
     const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(new Response());
     const guarded = readOnlyFetch(fetch);
-    for (const url of ['https://login.microsoftonline.com/organizations/oauth2/v2.0/token', 'https://oauth2.googleapis.com/token']) {
-      await guarded(url, { method: 'POST' });
-    }
-    expect(fetch).toHaveBeenCalledTimes(2);
+    const url = GARMIN_ORIGIN + GARMIN_TOKEN_PATH;
+    await guarded(url, { method: 'POST' });
+    expect(fetch).toHaveBeenCalledWith(url, { method: 'POST', redirect: 'error' });
+    await expect(guarded(url, { method: 'DELETE' })).rejects.toThrow('only allows GET');
+    await expect(guarded(url + '/extra', { method: 'POST' })).rejects.toThrow('only allows GET');
+    await expect(guarded(url + '?other=true', { method: 'POST' })).rejects.toThrow('only allows GET');
+    await expect(guarded(GARMIN_ORIGIN + '/activitylist-service/activities', { method: 'POST' })).rejects.toThrow('only allows GET');
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 });
 

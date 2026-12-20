@@ -2,6 +2,7 @@ import { browser } from 'wxt/browser';
 import { garminData } from '../core/data-permissions';
 import { localDateKey } from '../core/dates';
 import { requireDataPermissions } from '../lib/data-consent';
+import { readOnlyFetch } from '../lib/read-only-fetch';
 import { loadSettings } from '../lib/storage';
 import { createGarminApi, GarminHttpError, type GarminToken } from './garmin-api';
 import type { GarminMessage } from './messages';
@@ -18,7 +19,7 @@ interface GarminConnection {
   token: GarminToken;
 }
 
-const api = createGarminApi((input, init) => fetch(input, init));
+const api = createGarminApi(readOnlyFetch((input, init) => fetch(input, init)));
 let writes: Promise<unknown> = Promise.resolve();
 let activeRefresh: { revision: string; days: number; done: Promise<void> } | undefined;
 

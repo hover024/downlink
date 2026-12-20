@@ -29,6 +29,12 @@ After import, store your Google JSON securely or remove your downloaded copy. In
 
 For an external Google app in **Testing**, Google expires the Gmail refresh token after seven days. Downlink marks the account **Needs reconnect** when Google rejects the expired grant. [Google OAuth token expiration](https://developers.google.com/identity/protocols/oauth2#expiration).
 
+## Local trust boundary
+
+The Firefox and Zen native messaging registrations authorize the extension ID `downlink@hover024`. Any extension installed with that ID can ask the registered helper for a short-lived access token for the connected Google account. Use builds from a checkout you trust. Chrome uses the extension ID supplied to the installer.
+
+The installer ad-hoc signs the local helper. Rebuilding it can change which executable macOS recognizes and trigger a Keychain access prompt. Grant access only for your expected Downlink helper. After a refresh, the helper checks the returned read-only scopes. If Google omits them, it retries once and then requests reconnection if the scopes are still unverified.
+
 ## Uninstall
 
 Disconnect Google in Downlink first to clear the browser's saved account and source data. Quit any browsers using the helper, then run:

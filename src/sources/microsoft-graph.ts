@@ -96,12 +96,4 @@ export function boundedInt(value: number, fallback: number, max: number): number
   return Number.isFinite(value) && value >= 1 ? Math.min(max, Math.floor(value)) : fallback;
 }
 
-export function httpsLink(value?: string | null): string | undefined {
-  if (!value) return;
-  try {
-    const url = new URL(value);
-    if (url.protocol === 'https:' && !url.username && !url.password) return url.href;
-  } catch {
-    // Malformed links are displayed as text instead.
-  }
-}
+export { httpsLink } from '../core/https-link';
