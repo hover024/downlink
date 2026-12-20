@@ -1,5 +1,5 @@
 import { browser } from 'wxt/browser';
-import type { BriefGenerationFeedback } from '../core/brief-refresh';
+import type { BriefGenerationFeedback } from './brief-feedback';
 import type { Settings } from '../core/settings';
 import type { BackgroundResult } from './daily-background';
 

@@ -84,6 +84,19 @@ describe('RSS and Atom', () => {
     expect(items.some(({ title }) => title === 'Headline 269')).toBe(false);
   });
 
+  it('accepts RDF feeds and mixed-case root names', () => {
+    const rdf = '<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns="http://purl.org/rss/1.0/"><channel/>'
+      + '<item><title>RDF headline</title><link>https://news.example.com/rdf</link></item></rdf:RDF>';
+    expect(parseFeed(rdf, feed, 8)).toMatchObject([{ title: 'RDF headline', url: 'https://news.example.com/rdf' }]);
+    expect(parseFeed('<RsS><channel><item><title>Headline</title></item></channel></RsS>', feed, 8)).toHaveLength(1);
+  });
+
+  it('rejects truncated XML and decodes each layer at most once', () => {
+    expect(() => parseFeed('<rss><channel><item><title>Incomplete</title></item>', feed, 8)).toThrow('before a tag closed');
+    const xml = '<rss><channel><item><title>A &amp;amp; B</title><description>Summary &amp;amp; example</description></item></channel></rss>';
+    expect(parseFeed(xml, feed, 8)).toMatchObject([{ title: 'A &amp; B', detail: 'Summary &amp; example' }]);
+  });
+
   it('rejects HTML responses, declarations and excessive XML depth', () => {
     expect(() => parseFeed('<html><title>Sign in</title></html>', feed, 4)).toThrow('not an RSS or Atom feed');
     expect(() => parseFeed('<!DOCTYPE rss SYSTEM "https://example.com/feed.dtd"><rss><channel/></rss>', feed, 4))

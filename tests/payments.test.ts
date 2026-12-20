@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { paymentItemKey, PAYMENTS_DUE_SOURCE_ID, withoutPaidItems } from '../src/core/payment-items';
+import { modelDestination } from '../src/core/host-permissions';
 import { runPipeline } from '../src/core/pipeline';
 import { defaultSettings } from '../src/core/settings';
 import type { Account, BriefResult, LLMProvider, SourceContext } from '../src/core/types';
@@ -356,8 +357,9 @@ describe('local payments', () => {
     const generate = vi.fn<LLMProvider['generate']>(async () => ({ model: 'fixture', data: { headline: 'Test', sections: [] } }));
     const sources = { [PAYMENTS_DUE_SOURCE_ID]: paymentsDueSource };
     const provider: LLMProvider = { id: 'fixture', name: 'Fixture', defaultModel: 'fixture', keyOptional: true, generate };
+    const configProvider = { id: 'fixture', model: 'fixture', apiKey: '' };
     const settings = {
-      ...defaultSettings(), modelConsent: true, provider: { id: 'fixture', model: 'fixture', apiKey: '' }, accounts: [google],
+      ...defaultSettings(), modelConsent: true, provider: configProvider, modelBinding: modelDestination(configProvider), accounts: [google],
       sources: [{ instanceId: 'pay', sourceId: PAYMENTS_DUE_SOURCE_ID, label: 'Test bills', privacy: 'full' as const, enabled: true, config: config(google) }],
     };
     const paid = new Set<string>();

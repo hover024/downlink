@@ -1,6 +1,6 @@
 import { FitnessSettings } from './FitnessSettings';
 import { useEffect, useId, useState } from 'react';
-import type { BriefGenerationFeedback } from '../../core/brief-refresh';
+import type { BriefGenerationFeedback } from '../../lib/brief-feedback';
 import { modelBaseUrl, modelDestination, modelHostPermission } from '../../core/host-permissions';
 import { PAYMENTS_DUE_SOURCE_ID } from '../../core/payment-items';
 import { isBriefMaxTokens, MAX_BRIEF_MAX_TOKENS, MIN_BRIEF_MAX_TOKENS, normalizeSettings, SETTINGS_CONFLICT, updateModelDestination, type Settings } from '../../core/settings';

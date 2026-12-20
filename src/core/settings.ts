@@ -5,8 +5,10 @@ import type { Account, ProviderConfig, SourceInstance } from './types';
 
 export type ProviderSettings = ProviderConfig;
 
+export const SETTINGS_VERSION = 2;
+
 export interface Settings {
-  version: 1;
+  version: typeof SETTINGS_VERSION;
   revision: number;
   /** Local time the brief is generated each day, `HH:MM`. */
   briefTime: string;
@@ -40,7 +42,7 @@ export function isBriefMaxTokens(value: unknown): value is number {
 
 export function defaultSettings(): Settings {
   return {
-    version: 1,
+    version: SETTINGS_VERSION,
     revision: 0,
     briefTime: '07:30',
     openBriefOnSchedule: true,
@@ -61,12 +63,11 @@ export function defaultSettings(): Settings {
 export function normalizeSettings(raw: unknown): Settings {
   const base = defaultSettings();
   if (!raw || typeof raw !== 'object') return base;
-  const s = raw as Partial<Settings>;
-  const provider = { ...base.provider, ...(s.provider ?? {}) };
-  const destination = modelDestination(provider);
-  const bound = Boolean(destination && s.modelBinding === destination);
+  const stored = raw as StoredSettings;
+  const s = migrateSettings(stored, stored.version ?? 1);
+  const provider = restoreBoundDestination({ ...base.provider, ...s.provider }, s.modelBinding);
   return {
-    version: 1,
+    version: SETTINGS_VERSION,
     revision: typeof s.revision === 'number' && Number.isSafeInteger(s.revision) && s.revision >= 0 ? s.revision : 0,
     briefTime: s.briefTime ?? base.briefTime,
     openBriefOnSchedule: typeof s.openBriefOnSchedule === 'boolean' ? s.openBriefOnSchedule : base.openBriefOnSchedule,
@@ -74,17 +75,40 @@ export function normalizeSettings(raw: unknown): Settings {
     garminLookbackDays: normalizeGarminLookback(s.garminLookbackDays),
     language: s.language ?? base.language,
     persona: s.persona ?? base.persona,
-    provider: bound ? provider : { ...provider, apiKey: '' },
+    provider,
     briefMaxTokens: isBriefMaxTokens(s.briefMaxTokens) ? s.briefMaxTokens : base.briefMaxTokens,
-    modelConsent: bound && s.modelConsent === true,
-    modelBinding: bound ? destination : undefined,
-    sources: Array.isArray(s.sources) ? s.sources.map(normalizeMailSettings) : [],
+    modelConsent: s.modelConsent === true,
+    modelBinding: typeof s.modelBinding === 'string' ? s.modelBinding : undefined,
+    sources: Array.isArray(s.sources) ? s.sources : [],
     accounts: Array.isArray(s.accounts) ? s.accounts : [],
     oauth: {
       microsoftClientId: s.oauth?.microsoftClientId,
       googleClientId: s.oauth?.googleClientId,
     },
   };
+}
+
+type StoredSettings = Omit<Partial<Settings>, 'version'> & { version?: number };
+
+function migrateSettings(raw: StoredSettings, fromVersion: number): StoredSettings {
+  if (fromVersion < 2) {
+    return { ...raw, version: 2, sources: Array.isArray(raw.sources) ? raw.sources.map(normalizeMailSettings) : [] };
+  }
+  return raw;
+}
+
+function restoreBoundDestination(provider: ProviderSettings, binding?: string): ProviderSettings {
+  if (provider.baseUrl?.trim() || !binding || binding === modelDestination(provider)) return provider;
+  try {
+    const [id, baseUrl] = JSON.parse(binding) as [unknown, unknown];
+    if (id === provider.id && typeof baseUrl === 'string') {
+      const restored = { ...provider, baseUrl };
+      if (modelDestination(restored) === binding) return restored;
+    }
+  } catch {
+    // Keep saved credentials, but generation will require a matching destination.
+  }
+  return provider;
 }
 
 function normalizeMailSettings(source: SourceInstance): SourceInstance {

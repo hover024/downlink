@@ -1,4 +1,7 @@
 import { readPhotoTheme, type BackgroundTheme } from './background-theme';
+import { modelDestination } from './host-permissions';
+import { HttpError } from './http-error';
+import { ModelError } from './model-error';
 import { OutputTruncatedError } from './output-truncated-error';
 import { applyPrivacy } from './privacy';
 import { BRIEF_SCHEMA, BRIEF_WITH_PHOTO_SCHEMA, buildSystemPrompt, buildUserPrompt, parseBriefDocument } from './prompt';
@@ -144,11 +147,16 @@ export async function runPipeline(settings: Settings, deps: PipelineDeps): Promi
 
   const provider = deps.providers[settings.provider.id];
   if (!provider) {
-    result.llmError = `Unknown provider "${settings.provider.id}"`;
+    result.llmError = 'unknown_provider';
     return result;
   }
   if (!settings.provider.apiKey && !provider.keyOptional) {
-    result.llmError = 'No API key configured: showing raw items.';
+    result.llmError = 'no_api_key';
+    return result;
+  }
+  const destination = modelDestination(settings.provider);
+  if (!destination || destination !== settings.modelBinding) {
+    result.llmError = 'destination_unconfirmed';
     return result;
   }
   try {
@@ -165,7 +173,11 @@ export async function runPipeline(settings: Settings, deps: PipelineDeps): Promi
     };
     const sourceIds = llmGroups.map(({ sourceId }) => sourceId);
     const generate = async (maxTokens: number, retry = false) => {
-      await deps.allowModel?.(sourceIds);
+      try {
+        await deps.allowModel?.(sourceIds);
+      } catch {
+        throw new ModelError('permission_denied');
+      }
       if (retry) result.llmRetried = true;
       return withTimeout(
         async (signal) => provider.generate({ ...request, maxTokens, signal }, settings.provider, fetchForModel),
@@ -174,10 +186,14 @@ export async function runPipeline(settings: Settings, deps: PipelineDeps): Promi
       );
     };
     const out = await generate(settings.briefMaxTokens).catch((error: unknown) => {
-      if (!(error instanceof OutputTruncatedError)) throw error;
+      if (!(error instanceof OutputTruncatedError) || settings.briefMaxTokens >= MAX_BRIEF_MAX_TOKENS) throw error;
       return generate(Math.min(settings.briefMaxTokens * 2, MAX_BRIEF_MAX_TOKENS), true);
     });
-    result.document = parseBriefDocument(out.data);
+    try {
+      result.document = parseBriefDocument(out.data);
+    } catch {
+      throw new ModelError('invalid_model_response');
+    }
     if (settings.dailyBackground && out.data && typeof out.data === 'object' && 'photoTheme' in out.data) {
       const photoTheme = readPhotoTheme(out.data.photoTheme);
       if (photoTheme) result.photoTheme = photoTheme;
@@ -190,9 +206,12 @@ export async function runPipeline(settings: Settings, deps: PipelineDeps): Promi
     result.model = out.model;
     if (out.usage) result.usage = out.usage;
   } catch (e) {
-    result.llmError = e instanceof OutputTruncatedError
-      ? 'Сводка не поместилась в лимит ответа. Увеличьте Max output tokens в настройках или отключите часть источников'
-      : e instanceof Error ? e.message : String(e);
+    if (e instanceof ModelError) result.llmError = e.code;
+    else if (e instanceof DeadlineError) result.llmError = 'model_timeout';
+    else if (e instanceof OutputTruncatedError) result.llmError = 'output_truncated';
+    else if (e instanceof HttpError && [401, 403].includes(e.status)) result.llmError = 'model_unauthorized';
+    else if (e instanceof HttpError && e.status === 429) result.llmError = 'model_rate_limited';
+    else result.llmError = result.modelRequest === 'attempted' ? 'model_unreachable' : 'model_failed';
   }
   return result;
 }

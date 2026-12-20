@@ -30,6 +30,7 @@ const chat = {
 };
 const message = {
   id: 'msg-1', createdDateTime: receivedAt,
+  messageType: 'message',
   from: { user: { id: 'peer', displayName: 'Demo Peer' } },
   body: { contentType: 'html', content: '<p>Hello &amp; welcome</p><p>Second line<script>discard</script></p>' },
 };
@@ -192,6 +193,9 @@ describe('Microsoft source mappers', () => {
     expect(mapUnreadChatMessages(chat, [
       { ...message, createdDateTime: readAt },
       { ...message, deletedDateTime: receivedAt },
+      { ...message, messageType: 'systemEventMessage' },
+      { ...message, from: null },
+      { ...message, from: { user: { displayName: 'App only' } } },
       message,
     ], 'self')).toHaveLength(1);
   });

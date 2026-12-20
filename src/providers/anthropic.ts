@@ -1,4 +1,5 @@
 import { modelBaseUrl } from '../core/host-permissions';
+import { HttpError } from '../core/http-error';
 import { OutputTruncatedError } from '../core/output-truncated-error';
 import type { LLMProvider } from '../core/types';
 
@@ -62,7 +63,7 @@ export const anthropicProvider: LLMProvider = {
       } catch {
         /* body was not JSON */
       }
-      throw new Error(`Anthropic API ${res.status}: ${detail}`);
+      throw new HttpError(res.status, `Anthropic API ${res.status}: ${detail}`);
     }
 
     const body = (await res.json()) as AnthropicResponse;

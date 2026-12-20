@@ -59,9 +59,32 @@ it('keeps credentials and consent bound to the same API destination', () => {
   expect(updateModelDestination(bound, equivalent)).toMatchObject({ modelConsent: true, provider: { apiKey: 'fixture-key' } });
   const changed = { ...provider, baseUrl: 'https://models.example.test/other' };
   expect(updateModelDestination(bound, changed)).toMatchObject({ modelConsent: false, provider: { apiKey: '' } });
-  expect(normalizeSettings({ ...bound, provider: changed })).toMatchObject({ modelConsent: false, provider: { apiKey: '' } });
-  expect(normalizeSettings({ ...bound, modelBinding: undefined })).toMatchObject({ modelConsent: false, provider: { apiKey: '' } });
+  expect(normalizeSettings({ ...bound, provider: changed })).toMatchObject({ modelConsent: true, provider: { apiKey: 'fixture-key' } });
+  expect(normalizeSettings({ ...bound, modelBinding: undefined })).toMatchObject({ provider: { apiKey: 'fixture-key' } });
   expect(updateModelDestination(bound, { ...provider, id: 'openai-compatible' })).toMatchObject({
     modelConsent: false, provider: { apiKey: '' },
   });
+});
+
+it('migrates a saved v1 snapshot without losing credentials, accounts or source privacy', () => {
+  const provider = { id: 'anthropic', apiKey: 'fixture-key', model: 'fixture-model' };
+  const approved = { ...provider, baseUrl: 'https://previous.example.test' };
+  const v1 = {
+    version: 1, revision: 28, language: 'ru', briefTime: '08:15', dailyBackground: true, garminLookbackDays: 7,
+    provider, modelConsent: true, modelBinding: modelDestination(approved), briefMaxTokens: 7_500,
+    oauth: { microsoftClientId: 'fixture-client' },
+    accounts: [{ accountId: 'fixture-account', provider: 'google', label: 'Fixture' }],
+    sources: [
+      { instanceId: 'inbox', sourceId: 'gmail', label: 'Inbox', privacy: 'full', enabled: true, config: { mode: 'today' } },
+      { instanceId: 'bills', sourceId: 'payments-due', label: 'Bills', privacy: 'local', enabled: true, config: {} },
+    ],
+  };
+  const migrated = normalizeSettings(v1);
+  expect(migrated).toMatchObject({
+    version: 2, revision: v1.revision, language: v1.language, briefMaxTokens: v1.briefMaxTokens, dailyBackground: true,
+    garminLookbackDays: 7, accounts: v1.accounts, oauth: { microsoftClientId: 'fixture-client' },
+    provider: approved, modelBinding: v1.modelBinding, modelConsent: true,
+  });
+  expect(migrated.sources).toEqual([{ ...v1.sources[0], config: { mode: 'all' } }, v1.sources[1]]);
+  expect(normalizeSettings(migrated)).toEqual(migrated);
 });

@@ -1,6 +1,7 @@
 import { browser } from 'wxt/browser';
 import { defineBackground } from 'wxt/utils/define-background';
-import { describeGeneration, nextRefresh, shouldCatchUp, type BriefGenerationFeedback } from '../core/brief-refresh';
+import { nextRefresh, shouldCatchUp } from '../core/brief-refresh';
+import { describeGeneration, type BriefGenerationFeedback } from '../lib/brief-feedback';
 import { accountData } from '../core/data-permissions';
 import { modelHostPermission } from '../core/host-permissions';
 import { paymentItemKey, PAYMENTS_DUE_SOURCE_ID } from '../core/payment-items';
@@ -107,7 +108,7 @@ async function runGeneration(revision: number): Promise<BriefGenerationFeedback>
     });
     const refresh = nextRefresh(brief, previous, previousRefresh, settings.briefTime, new Date(), transientFailure);
     const keepLastBrief = transientFailure && Boolean(previous?.groups.length);
-    const feedback = describeGeneration(brief, { name: modelName, consent: settings.modelConsent, request: modelRequest });
+    const feedback = describeGeneration(brief, { name: modelName, consent: settings.modelConsent, request: modelRequest, language: settings.language });
     if (!await saveBriefForRevision(brief, revision, { refresh, keepLastBrief, githubRevision })) {
       return { message: `${feedback.message} Settings changed before the result could be saved.`, warning: true };
     }

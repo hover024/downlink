@@ -8,6 +8,7 @@ import type { BriefRefresh } from '../../core/brief-refresh';
 import { localDateKey } from '../../core/dates';
 import type { Account, BriefItem, BriefResult } from '../../core/types';
 import { isDailyForecast } from '../../core/weather-forecast';
+import { modelErrorMessage } from '../../i18n/model-error';
 import type { BackgroundResult } from '../../lib/daily-background';
 import { send } from '../../lib/messages';
 import type { GithubReviews } from '../../lib/oauth/github-reviews';
@@ -270,7 +271,7 @@ export function BriefView({
 
           {brief && (brief.errors.length > 0 || brief.llmError) && (
             <aside className="problems small">
-              {brief.llmError && <div>Summary: {brief.llmError}</div>}
+              {brief.llmError && <div>Summary: {modelErrorMessage(brief.llmError, language)}</div>}
               {brief.errors.map((e) => (
                 <div key={e.instanceId}>
                   {e.label}: {e.message}
