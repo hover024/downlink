@@ -1,4 +1,4 @@
-import { modelBaseUrl } from '../core/host-permissions';
+import { ANTHROPIC_API_BASE, modelBaseUrl } from '../core/host-permissions';
 import { HttpError } from '../core/http-error';
 import { OutputTruncatedError } from '../core/output-truncated-error';
 import type { LLMProvider } from '../core/types';
@@ -28,7 +28,7 @@ export const anthropicProvider: LLMProvider = {
 
   async generate(req, config, fetchImpl) {
     const base = modelBaseUrl(config);
-    const structured = base === 'https://api.anthropic.com';
+    const structured = base === ANTHROPIC_API_BASE;
     const format = structured
       ? { output_config: { format: { type: 'json_schema', schema: structuredOutputSchema(req.schema) } } }
       : {

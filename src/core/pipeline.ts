@@ -1,5 +1,5 @@
 import { readPhotoTheme, type BackgroundTheme } from './background-theme';
-import { modelDestination } from './host-permissions';
+import { modelDestination, modelKeyRequired } from './host-permissions';
 import { HttpError } from './http-error';
 import { ModelError } from './model-error';
 import { OutputTruncatedError } from './output-truncated-error';
@@ -152,7 +152,7 @@ export async function runPipeline(settings: Settings, deps: PipelineDeps): Promi
     result.llmError = 'unknown_provider';
     return result;
   }
-  if (!settings.provider.apiKey && !provider.keyOptional) {
+  if (!settings.provider.apiKey.trim() && modelKeyRequired(settings.provider, provider.keyOptional)) {
     result.llmError = 'no_api_key';
     return result;
   }

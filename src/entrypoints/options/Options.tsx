@@ -4,9 +4,10 @@ import { LANGUAGES } from '../../i18n/languages';
 import { textFor } from '../../i18n/text';
 import { STORAGE_KEYS } from '../../lib/storage-keys';
 import { FitnessSettings } from './FitnessSettings';
+import { ModelPicker } from './ModelPicker';
 import { useEffect, useId, useState } from 'react';
 import type { BriefGenerationFeedback } from '../../lib/brief-feedback';
-import { modelBaseUrl, modelDestination, modelHostPermission } from '../../core/host-permissions';
+import { modelBaseUrl, modelDestination, modelHostPermission, modelKeyRequired } from '../../core/host-permissions';
 import { isBriefMaxTokens, MAX_BRIEF_MAX_TOKENS, MIN_BRIEF_MAX_TOKENS, normalizeSettings, SETTINGS_CONFLICT, updateModelDestination, type Settings } from '../../core/settings';
 import type { Account, PrivacyMode, SettingField, SourceConfig, SourceInstance } from '../../core/types';
 import { send } from '../../lib/messages';
@@ -214,6 +215,7 @@ export function Options() {
   };
 
   const provider = providers[settings.provider.id] ?? providers.anthropic!;
+  const keyRequired = modelKeyRequired(settings.provider, provider.keyOptional);
   const reload = async () => {
     const value = await loadSettings();
     setSettings(value);
@@ -235,7 +237,7 @@ export function Options() {
       }
       if (settings.modelConsent || settings.provider.apiKey) modelBaseUrl(settings.provider);
       const active = settings.sources.filter((s) => s.enabled);
-      const needsModel = settings.modelConsent && (provider.keyOptional || Boolean(settings.provider.apiKey))
+      const needsModel = settings.modelConsent && (!keyRequired || Boolean(settings.provider.apiKey.trim()))
         && active.some((s) => s.privacy !== 'local');
       const requirements = active.flatMap((instance) => {
         const source = sources[instance.sourceId];
@@ -381,12 +383,11 @@ export function Options() {
               ))}
             </select>
           </label>
+          <ModelPicker key={modelDestination(settings.provider) ?? settings.provider.id}
+            config={settings.provider} provider={provider} binding={settings.modelBinding} dataPermissions={dataPermissions}
+            onChange={(model) => update({ provider: { ...settings.provider, model } })} />
           <label className="field">
-            <span className="label">{t("Model")}</span>
-            <input value={settings.provider.model} onChange={(e) => update({ provider: { ...settings.provider, model: e.target.value } })} />
-          </label>
-          <label className="field">
-            <span className="label">{t(provider.keyOptional ? 'API key (optional)' : 'API key')}</span>
+            <span className="label">{t(keyRequired ? 'API key' : 'API key (optional)')}</span>
             <input
               type="password"
               autoComplete="off"
@@ -400,7 +401,7 @@ export function Options() {
             <span className="label">{t("Base URL (optional)")}</span>
             <input
               type="url"
-              placeholder={provider.id === 'anthropic' ? 'https://api.anthropic.com' : 'http://localhost:11434/v1'}
+              placeholder={provider.id === 'anthropic' ? 'https://api.anthropic.com' : 'https://api.openai.com/v1'}
               value={settings.provider.baseUrl ?? ''}
               onChange={(e) => changeModelDestination({
                 ...settings.provider, baseUrl: e.target.value || undefined,
