@@ -1,6 +1,6 @@
 {
   "name": "downlink",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "A new-tab brief from your calendar, inbox, weather and reminders, with an offline demo.",
   "private": true,
   "type": "module",

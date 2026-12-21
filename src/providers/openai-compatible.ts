@@ -1,6 +1,7 @@
-import { modelBaseUrl } from '../core/host-permissions';
+import { modelBaseUrl, OPENAI_API_BASE } from '../core/host-permissions';
 import { HttpError } from '../core/http-error';
 import { OutputTruncatedError } from '../core/output-truncated-error';
+import { OPENAI_MODELS } from './model-catalog';
 import type { LLMProvider } from '../core/types';
 
 interface ChatResponse {
@@ -23,22 +24,30 @@ export function extractJson(text: string): unknown {
 export const openAICompatibleProvider: LLMProvider = {
   id: 'openai-compatible',
   name: 'OpenAI-compatible (OpenAI, OpenRouter, Ollama…)',
-  defaultModel: 'gpt-4.1-mini',
+  defaultModel: OPENAI_MODELS[0].id,
   keyOptional: true,
 
   async generate(req, config, fetchImpl) {
     const base = modelBaseUrl(config);
+    const direct = base === OPENAI_API_BASE;
+    const model = config.model || openAICompatibleProvider.defaultModel;
+    const effort = OPENAI_MODELS.find(({ id }) => id === model)?.effort;
     const headers: Record<string, string> = { 'content-type': 'application/json' };
     if (config.apiKey) headers.authorization = `Bearer ${config.apiKey}`;
 
     const res = await fetchImpl(`${base}/chat/completions`, {
       method: 'POST',
       redirect: 'error',
+      credentials: 'omit',
       signal: req.signal,
       headers,
       body: JSON.stringify({
-        model: config.model || this.defaultModel,
-        max_tokens: req.maxTokens,
+        model,
+        ...(direct ? {
+          max_completion_tokens: req.maxTokens,
+          store: false,
+          ...(effort ? { reasoning_effort: effort } : {}),
+        } : { max_tokens: req.maxTokens }),
         messages: [
           { role: 'system', content: `${req.system}\nAnswer with a single JSON object only.` },
           { role: 'user', content: req.prompt },
@@ -60,7 +69,7 @@ export const openAICompatibleProvider: LLMProvider = {
 
     return {
       data: extractJson(content),
-      model: body.model ?? config.model,
+      model: body.model ?? model,
       usage: {
         inputTokens: body.usage?.prompt_tokens ?? 0,
         outputTokens: body.usage?.completion_tokens ?? 0,

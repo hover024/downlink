@@ -5,6 +5,7 @@ import { runPipeline } from '../src/core/pipeline';
 import { defaultSettings, normalizeSettings, type Settings } from '../src/core/settings';
 import type { LLMProvider, Source, SourceInstance } from '../src/core/types';
 import { anthropicProvider } from '../src/providers/anthropic';
+import { providers } from '../src/providers';
 
 const now = new Date('2026-12-15T06:30:00Z');
 
@@ -66,6 +67,45 @@ describe('runPipeline', () => {
     expect(res.document?.sections[0]?.bullets[0]?.priority).toBe('high');
     expect(res.usage).toEqual({ inputTokens: 10, outputTokens: 5 });
     expect(res.errors).toEqual([]);
+  });
+
+  it('generates a valid brief through OpenAI and retries with the larger completion limit', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(Response.json({ choices: [{ finish_reason: 'length', message: { content: '{' } }] }))
+      .mockResolvedValueOnce(Response.json({
+        model: 'gpt-6-luna',
+        choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(goodAnswer) } }],
+        usage: { prompt_tokens: 115, completion_tokens: 60 },
+      }));
+    const provider = { id: 'openai-compatible', model: 'gpt-6-luna', apiKey: 'fixture-key' };
+    const settings = settingsWith({ provider, sources: [calendarInstance], briefMaxTokens: 2000 });
+
+    const result = await runPipeline(settings, { sources: { cal: calendar }, providers, fetch, now });
+    expect(result).toMatchObject({
+      document: goodAnswer, model: 'gpt-6-luna', llmRetried: true, modelRequest: 'responded',
+      usage: { inputTokens: 115, outputTokens: 60 },
+    });
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      'https://api.openai.com/v1/chat/completions', 'https://api.openai.com/v1/chat/completions',
+    ]);
+    const requests = fetch.mock.calls.map(([, request]) => JSON.parse(request?.body as string));
+    expect(requests.map(({ max_completion_tokens }) => max_completion_tokens)).toEqual([2000, 4000]);
+    expect(requests[0]).toMatchObject({
+      model: 'gpt-6-luna', reasoning_effort: 'none', store: false, response_format: { type: 'json_schema' },
+    });
+    expect(requests[0]).not.toHaveProperty('max_tokens');
+    expect(fetch.mock.calls[0]?.[1]?.headers).toHaveProperty('authorization', 'Bearer fixture-key');
+  });
+
+  it('requires an OpenAI API key for the official endpoint before sending the brief', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>();
+    const provider = { id: 'openai-compatible', model: 'gpt-6-luna', apiKey: '' };
+    const settings = settingsWith({ provider, sources: [calendarInstance] });
+    const result = await runPipeline(settings, { sources: { cal: calendar }, providers, fetch, now });
+
+    expect(result).toMatchObject({ llmError: 'no_api_key', modelRequest: 'skipped' });
+    expect(result.items).toHaveLength(2);
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   it('gets the photo theme from the same privacy-filtered Claude response', async () => {
