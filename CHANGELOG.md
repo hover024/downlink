@@ -2,6 +2,19 @@
 
 This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.3.1]
+
+### Added
+
+- OpenAI and Claude model pickers, a list of compatible models available to an OpenAI project, and a sample brief test.
+- Catch-up generation when the browser starts, gains focus, or opens the brief after missing its scheduled run.
+
+### Fixed
+
+- Use the current completion token parameter for the official OpenAI API and keep the existing request format for compatible servers.
+- Preserve filenames and readable names when shortening addresses in summaries, and recognize inline Polish refund notices.
+- Retry temporary source and model failures while preventing overlapping catch-up runs.
+
 ## [0.3.0]
 
 ### Added
@@ -31,5 +44,6 @@ This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - GitHub and RSS sources, weekly inbox context, payment detection, and fitness cards.
 - Multiple layouts, daily Wikimedia backgrounds, and hourly weather.
 
-[0.3.0]: https://github.com/hover024/downlink/compare/9260f9b...main
+[0.3.1]: https://github.com/hover024/downlink/compare/66bea5b...main
+[0.3.0]: https://github.com/hover024/downlink/compare/9260f9b...66bea5b
 [0.2.0]: https://github.com/hover024/downlink/tree/9260f9b
